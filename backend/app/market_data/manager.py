@@ -4,9 +4,9 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.db.session import get_engine
 from app.market_data.engine import market_data_engine
 from app.market_data.schemas import MarketTick
-from app.db.session import get_engine
 
 logger = logging.getLogger(__name__)
 
