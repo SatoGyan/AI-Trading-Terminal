@@ -41,7 +41,7 @@ class ZerodhaAuthClient:
         if state is not None:
             if not state.strip():
                 raise ValueError("OAuth state cannot be empty")
-            params["redirect_params"] = state
+            params["redirect_params"] = f"state={state}"
         return f"{ZERODHA_LOGIN_URL}?{urlencode(params)}"
 
     def create_checksum(self, request_token: str) -> str:
