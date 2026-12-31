@@ -1,17 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.settings import require_admin
-from app.db.get_db import get_db
 from app.db.models.strategy_signal import StrategySignalRecord
-from app.strategies.automation import (
-    automation_status,
-    get_or_create_state,
-    set_automation_enabled,
-)
+from app.db.session import get_db
+from app.strategies.automation import automation_status, set_automation_enabled
 
 router = APIRouter(
     prefix="/strategy/automation",
@@ -33,7 +29,10 @@ async def start_strategy_automation(db: DbSession) -> dict[str, object]:
         "enabled": state.enabled,
         "status": state.status,
         "mode": "PAPER",
-        "message": "Strategy automation armed. It scans only during NSE market hours with a fresh live broker feed.",
+        "message": (
+            "Strategy automation armed. It scans only during NSE market hours "
+            "with a fresh live broker feed."
+        ),
     }
 
 
@@ -44,7 +43,10 @@ async def stop_strategy_automation(db: DbSession) -> dict[str, object]:
         "enabled": state.enabled,
         "status": state.status,
         "mode": "PAPER",
-        "message": "Strategy automation paused. Existing PAPER positions remain managed by matching feed ticks.",
+        "message": (
+            "Strategy automation paused. Existing PAPER positions remain managed "
+            "by matching feed ticks."
+        ),
     }
 
 
@@ -71,16 +73,24 @@ async def get_recent_strategy_signals(
                 "status": row.status,
                 "underlying_price": str(row.underlying_price),
                 "option_entry_price": (
-                    str(row.option_entry_price) if row.option_entry_price is not None else None
+                    str(row.option_entry_price)
+                    if row.option_entry_price is not None
+                    else None
                 ),
                 "option_stop_loss": (
-                    str(row.option_stop_loss) if row.option_stop_loss is not None else None
+                    str(row.option_stop_loss)
+                    if row.option_stop_loss is not None
+                    else None
                 ),
                 "option_target_price": (
-                    str(row.option_target_price) if row.option_target_price is not None else None
+                    str(row.option_target_price)
+                    if row.option_target_price is not None
+                    else None
                 ),
                 "risk_reason": row.risk_reason,
-                "paper_trade_id": str(row.paper_trade_id) if row.paper_trade_id else None,
+                "paper_trade_id": (
+                    str(row.paper_trade_id) if row.paper_trade_id else None
+                ),
                 "created_at": row.created_at.isoformat(),
             }
             for row in rows
