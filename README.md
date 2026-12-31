@@ -19,17 +19,21 @@ A local-first AI-assisted trading platform for NIFTY 50 and BANKNIFTY options, d
 - Shoonya and Zerodha OAuth login/callback flows, hashed one-time state validation and encrypted token storage.
 - Broker connection status that never returns access tokens.
 - Local synthetic NIFTY 50 and BANKNIFTY ticks for UI and engine development.
-- Market-data status and snapshot REST endpoints.
+- Shoonya JSON touchline and Zerodha/Kite binary WebSocket adapters, incremental/full tick parsers, reconnect/backoff, one active feed manager and stale-feed status.
+- Secure dashboard controls to start/stop a feed from an encrypted broker session; instrument tokens are entered from the provider instrument master.
+- Deterministic Open=Low → CE / Open=High → PE strategy evaluator with one-signal-per-symbol/day protection.
+- Deterministic lot sizing and risk checks with max trade risk, max daily loss, capital cap, open-position/trade-count limits and AI-confidence-only size scaling.
+- Market-data status/snapshot REST endpoints and adapter/risk/strategy parser tests.
 - Pytest, Ruff, TypeScript and production-build CI.
 
 ## Not yet enabled
 
-- Actual Shoonya / Kite live WebSocket market-data adapters.
-- Instrument-master download and option-chain synchronization.
-- Strategy scanner, OpenAI decision support, risk allocator and persistent paper OMS.
+- Automatic instrument-master download, normalization and option-chain synchronization.
+- Market-wide F&O universe scanner, market-open scheduler and automatic strategy orchestration.
+- OpenAI decision-support client and persistent paper OMS with trade/position/P&L history.
 - Live order placement, modification or cancellation.
 
-The dashboard may show a broker OAuth session as active after a successful token exchange. That does not yet mean a live market feed is connected. Live execution must remain disabled until broker adapters, reconciliation and independent risk controls are implemented and tested.
+A broker OAuth session is separate from live-feed readiness: the Market Overview must show a connected/streaming state and fresh ticks. The WebSocket adapters are protocol implementations with parser tests; real broker connectivity still depends on your valid account session, correct instrument tokens, broker permissions and network. No order placement is wired to these market feeds.
 
 ## Local setup (Windows)
 
