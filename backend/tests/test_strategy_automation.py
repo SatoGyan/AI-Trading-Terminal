@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from app.market_data.schemas import MarketTick
 from app.strategies.automation import (
+    _round_to_tick,
     india_session_date,
     is_market_session_open,
     normalize_underlying,
@@ -50,3 +52,8 @@ def test_normalize_underlying_recognizes_kite_index_labels_only():
     assert normalize_underlying(_tick("BANKNIFTY")) == "BANKNIFTY"
     assert normalize_underlying(_tick("NIFTY2710523350CE")) is None
     assert normalize_underlying(_tick("BANKNIFTY27JAN26000CE")) is None
+
+
+def test_option_exit_prices_round_to_contract_tick_size():
+    assert _round_to_tick(Decimal("80.123"), Decimal("0.05")) == Decimal("80.10")
+    assert _round_to_tick(Decimal("140.128"), Decimal("0.05")) == Decimal("140.15")
