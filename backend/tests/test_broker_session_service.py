@@ -4,12 +4,11 @@ from uuid import uuid4
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.brokers.base import BrokerName, BrokerSessionGrant
 from app.brokers.oauth_state import generate_oauth_state
-from app.brokers.session_service import (  # type: ignore[import-not-found]
+from app.services.broker_session_service import (
     consume_oauth_login_state,
     create_oauth_login_state,
     load_active_broker_token,
@@ -37,9 +36,6 @@ async def test_oauth_state_is_broker_scoped_and_one_time(db_session):
     assert await consume_oauth_login_state(db_session, "SHOONYA", state)
     assert not await consume_oauth_login_state(db_session, "SHOONYA", state)
 
-    await db_session.execute(
-        select(OAuthLoginState).where(OAuthLoginState.id == state_id)
-    )
     row = await db_session.get(OAuthLoginState, state_id)
     if row is not None:
         await db_session.delete(row)
