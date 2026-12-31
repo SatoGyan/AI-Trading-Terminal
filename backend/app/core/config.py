@@ -28,17 +28,18 @@ class Settings(BaseSettings):
     trading_mode: Literal["PAPER", "LIVE"] = "PAPER"
     live_trading_enabled: bool = False
     admin_api_token: SecretStr | None = None
+    broker_token_encryption_key: SecretStr | None = None
     default_execution_broker: Literal["NONE", "SHOONYA", "ZERODHA"] = "NONE"
     allowed_brokers: list[str] = Field(default_factory=lambda: ["SHOONYA", "ZERODHA"])
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
-    openai_api_key: str | None = None
+    openai_api_key: SecretStr | None = None
     openai_model: str | None = None
     shoonya_client_id: str | None = None
     shoonya_user_id: str | None = None
-    shoonya_secret_code: str | None = None
+    shoonya_secret_code: SecretStr | None = None
     zerodha_api_key: str | None = None
-    zerodha_api_secret: str | None = None
+    zerodha_api_secret: SecretStr | None = None
 
     @field_validator("allowed_brokers", mode="before")
     @classmethod
@@ -58,8 +59,8 @@ class Settings(BaseSettings):
     def enforce_safe_trading_defaults(self):
         if self.trading_mode != "PAPER" or self.live_trading_enabled:
             raise ValueError(
-                "Live trading is unavailable in Phase 1; use PAPER with "
-                "LIVE_TRADING_ENABLED=false"
+                "Live trading is unavailable until later implementation phases; "
+                "use PAPER with LIVE_TRADING_ENABLED=false"
             )
         if (
             self.default_execution_broker != "NONE"
