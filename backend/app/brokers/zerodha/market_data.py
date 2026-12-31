@@ -169,12 +169,15 @@ class ZerodhaMarketFeed:
                             if new_tokens:
                                 if len(subscribed) + len(new_tokens) > 3000:
                                     raise RuntimeError(
-                                        "Kite WebSocket subscription limit of 3000 instruments reached"
+                                        "Kite WebSocket subscription limit of "
+                                        "3000 instruments reached"
                                     )
                                 token_symbols.update(new_tokens)
                                 token_list = list(new_tokens)
                                 await socket.send(json.dumps({"a": "subscribe", "v": token_list}))
-                                await socket.send(json.dumps({"a": "mode", "v": ["full", token_list]}))
+                                await socket.send(
+                                    json.dumps({"a": "mode", "v": ["full", token_list]})
+                                )
                                 subscribed.update(new_tokens)
 
                         try:
