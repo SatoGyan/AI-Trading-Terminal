@@ -7,6 +7,7 @@ from app.api.routes.instruments import router as instruments_router
 from app.api.routes.market_data import router as market_data_router
 from app.api.routes.paper_trading import router as paper_trading_router
 from app.api.routes.settings import router as settings_router
+from app.api.routes.strategy_automation import router as strategy_automation_router
 from app.core.config import get_settings
 
 api_router = APIRouter()
@@ -18,3 +19,4 @@ api_router.include_router(market_data_router, prefix=settings.api_prefix)
 api_router.include_router(paper_trading_router, prefix=settings.api_prefix)
 api_router.include_router(instruments_router, prefix=settings.api_prefix)
 api_router.include_router(ai_advisory_router, prefix=settings.api_prefix)
+api_router.include_router(strategy_automation_router, prefix=settings.api_prefix)
