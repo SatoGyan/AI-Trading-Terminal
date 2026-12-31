@@ -1,7 +1,9 @@
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
+from typing import TYPE_CHECKING
 from uuid import UUID
 
+from pydantic import SecretStr
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +12,9 @@ from app.core.config import get_settings
 from app.core.token_vault import TokenVault
 from app.db.models.broker_session import BrokerSession
 from app.db.models.oauth_login_state import OAuthLoginState
+
+if TYPE_CHECKING:
+    pass
 
 
 def _token_vault() -> TokenVault:
@@ -114,7 +119,7 @@ async def load_active_broker_token(
     broker_user_id: str,
     vault: TokenVault | None = None,
     now: datetime | None = None,
-):
+) -> SecretStr | None:
     moment = now or datetime.now(UTC)
     if moment.tzinfo is None or moment.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
@@ -152,8 +157,8 @@ async def delete_expired_oauth_states(
         raise ValueError("now must be timezone-aware")
     result = await db.execute(
         delete(OAuthLoginState).where(
-            OAuthLoginState.expires_at <= moment,
-            OAuthLoginState.consumed_at.is_not(None),
+            (OAuthLoginState.expires_at <= moment)
+            | (OAuthLoginState.consumed_at.is_not(None))
         )
     )
     await db.commit()
