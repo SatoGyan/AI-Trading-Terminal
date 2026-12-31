@@ -23,6 +23,8 @@ A local-first AI-assisted trading platform for NIFTY 50 and BANKNIFTY options, d
 - Secure dashboard controls to start/stop a feed from an encrypted broker session; instrument tokens are entered from the provider instrument master.
 - Deterministic Open=Low → CE / Open=High → PE strategy evaluator with one-signal-per-symbol/day protection.
 - Deterministic lot sizing and risk checks with max trade risk, max daily loss, capital cap, open-position/trade-count limits and AI-confidence-only size scaling.
+- Daily Shoonya NFO/NSE ZIP and Zerodha/Kite CSV instrument-master sync, indexed option-contract search and contract picker.
+- Optional OpenAI Responses API advisory endpoint using structured output; advisory-only, never an order or a risk override.
 - Persistent PostgreSQL PAPER OMS with open/close journal, auto premium SL/Target exits on matching option ticks, capital reservation and realized/unrealized P&L.
 - Dashboard paper account summary, manual PAPER entry and position/history panels.
 - Market-data status/snapshot REST endpoints and adapter/risk/strategy parser tests.
@@ -30,9 +32,8 @@ A local-first AI-assisted trading platform for NIFTY 50 and BANKNIFTY options, d
 
 ## Not yet enabled
 
-- Automatic instrument-master download, normalization and option-chain synchronization.
-- Market-wide F&O universe scanner, market-open scheduler and automatic strategy orchestration.
-- OpenAI decision-support client and autonomous signal-to-paper-entry orchestration.
+- Automatic scheduled daily instrument sync and market-wide F&O universe scanner.
+- Market-open strategy scheduler and autonomous signal-to-paper-entry orchestration.
 - Live order placement, modification or cancellation.
 
 A broker OAuth session is separate from live-feed readiness: the Market Overview must show a connected/streaming state and fresh ticks. The WebSocket adapters are protocol implementations with parser tests; real broker connectivity still depends on your valid account session, correct instrument tokens, broker permissions and network. No order placement is wired to these market feeds.
