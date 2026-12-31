@@ -4,7 +4,8 @@ from uuid import uuid4
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.brokers.base import BrokerName, BrokerSessionGrant
 from app.brokers.oauth_state import generate_oauth_state
@@ -17,14 +18,18 @@ from app.services.broker_session_service import (
 from app.core.token_vault import TokenVault
 from app.db.models.broker_session import BrokerSession
 from app.db.models.oauth_login_state import OAuthLoginState
-from app.db.session import get_engine
+from app.core.config import get_settings
 
 
 @pytest.fixture
 async def db_session():
-    factory = async_sessionmaker(get_engine(), expire_on_commit=False)
-    async with factory() as session:
-        yield session
+    engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with factory() as session:
+            yield session
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
