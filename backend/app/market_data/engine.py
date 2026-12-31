@@ -39,14 +39,12 @@ class MarketDataEngine:
         self._random = random.Random(random_seed)
         self._latest: dict[str, MarketTick] = {}
         self._task: asyncio.Task[None] | None = None
-        self._stop_event: asyncio.Event | None = None
         self._last_tick_at: datetime | None = None
         self._volume = {item["symbol"]: 0 for item in self._DEMO_INSTRUMENTS}
 
     async def start(self) -> None:
         if self.mode == "OFF" or (self._task and not self._task.done()):
             return
-        self._stop_event = asyncio.Event()
         self._task = asyncio.create_task(self._run(), name="market-data-simulator")
 
     async def stop(self) -> None:
@@ -58,10 +56,9 @@ class MarketDataEngine:
         except asyncio.CancelledError:
             pass
         self._task = None
-        self._stop_event = None
 
     async def _run(self) -> None:
-        while self._stop_event is not None and not self._stop_event.is_set():
+        while True:
             now = datetime.now(UTC)
             for instrument in self._DEMO_INSTRUMENTS:
                 symbol = instrument["symbol"]
@@ -110,10 +107,12 @@ class MarketDataEngine:
         )
 
     def snapshot(self) -> MarketSnapshotResponse:
+        simulated = self.mode == "SIMULATED"
         return MarketSnapshotResponse(
-            source="SIMULATED",
-            simulated=True,
+            source="SIMULATED" if simulated else "NONE",
+            simulated=simulated,
             items=list(self._latest.values()),
         )
 
 
+market_data_engine = MarketDataEngine()
