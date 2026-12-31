@@ -2,6 +2,7 @@ import asyncio
 import random
 from datetime import UTC, datetime
 
+from app.core.config import get_settings
 from app.market_data.schemas import MarketDataStatus, MarketSnapshotResponse, MarketTick
 
 
@@ -115,4 +116,4 @@ class MarketDataEngine:
         )
 
 
-market_data_engine = MarketDataEngine()
+market_data_engine = MarketDataEngine(mode=get_settings().market_data_mode)
