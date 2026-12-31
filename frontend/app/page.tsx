@@ -6,6 +6,7 @@ import { BrokerPanel } from "../components/broker-panel";
 import { MarketOverview } from "../components/market-overview";
 import { PaperTradingPanel } from "../components/paper-trading-panel";
 import { AIAdvisoryPanel } from "../components/ai-advisory-panel";
+import { StrategyAutomationPanel } from "../components/strategy-automation-panel";
 import { hasValidDashboardSession, SESSION_COOKIE_NAME } from "../lib/server-auth";
 
 const nav = ["Overview", "AI Analysis", "Strategies", "Signals", "Positions", "Orders", "Backtesting", "Broker Accounts", "Risk Controller", "Settings"];
