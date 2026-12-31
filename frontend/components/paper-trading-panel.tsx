@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, CircleAlert, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
+import { CircleAlert, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 
 type Summary = {
   mode: "PAPER";
