@@ -27,6 +27,15 @@ class Settings(BaseSettings):
 
     trading_mode: Literal["PAPER", "LIVE"] = "PAPER"
     live_trading_enabled: bool = False
+    market_data_mode: Literal["OFF", "SIMULATED"] = "OFF"
+    paper_starting_capital: float = Field(default=100000, gt=0)
+    paper_risk_per_trade_pct: float = Field(default=0.5, gt=0, le=2)
+    paper_max_trade_risk_amount: float = Field(default=1000, gt=0)
+    paper_max_daily_loss_amount: float = Field(default=5000, gt=0)
+    paper_max_capital_allocation_pct: float = Field(default=30, gt=0, le=100)
+    paper_max_open_positions: int = Field(default=3, ge=1, le=25)
+    paper_max_trades_per_day: int = Field(default=4, ge=1, le=50)
+    paper_max_lots_per_trade: int = Field(default=5, ge=1, le=100)
     admin_api_token: SecretStr | None = None
     broker_token_encryption_key: SecretStr | None = None
     default_execution_broker: Literal["NONE", "SHOONYA", "ZERODHA"] = "NONE"

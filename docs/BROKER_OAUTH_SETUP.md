@@ -10,7 +10,7 @@
 - Access tokens are encrypted with Fernet before PostgreSQL persistence.
 - Dashboard connection status uses a server-side proxy and never returns access tokens.
 
-No order placement, modification, cancellation, market-feed subscription, or execution-broker selection is implemented by these routes.
+No order placement, modification, cancellation, or execution-broker selection is implemented. A separate market-data WebSocket manager is available for Shoonya and Zerodha using an active encrypted broker session.
 
 ## 1. Configure backend environment
 
@@ -80,7 +80,25 @@ Migration `0002_broker_sessions` creates the broker session and OAuth state tabl
 
 If login fails, verify the exact callback URL, backend static egress IP registration (Shoonya), API access enablement, credential values and the server environment. Never paste passwords, OTPs, API secrets or access tokens into chat or issue trackers.
 
-## 6. Security and current limitations
+## 6. Start a live market-data feed (optional)
+
+After a successful broker OAuth login, open the dashboard's Market Overview panel. Choose the provider and enter current instrument identifiers from that broker's instrument master.
+
+Shoonya input uses comma-separated `EXCHANGE|TOKEN` values, for example `NSE|<token>,NFO|<token>`.
+
+Kite input uses `instrument_token:SYMBOL` on each line. The Kite WebSocket supports up to 3,000 instruments per connection; this application subscribes in full mode and decodes supported quote/index packets.
+
+The controls call server-side proxy endpoints. The admin token and broker access token never enter browser JavaScript. Only one market-data socket is active in this application process; switching provider stops the prior feed. Reconnect loops re-authenticate and re-subscribe. A stale feed (no tick for more than 15 seconds) is marked STALE. REST status reflects last tick receipt, not merely a stored OAuth session.
+
+Current feed endpoints:
+- `POST /api/market/connect/shoonya` with JSON `{"subscriptions":["NSE|<token>"]}`
+- `POST /api/market/connect/zerodha` with JSON `{"token_symbols":{"<integer-token>":"NIFTY 50"}}`
+- `POST /api/market/disconnect`
+- `GET /api/market/status` and `GET /api/market/snapshot`
+
+Only connect/disconnect endpoints require `X-Admin-Token`. Use the dashboard controls rather than manually adding credentials to a browser request. The feed adapters and packet parsers are unit-tested; an actual broker connection still requires your valid API session, permitted segment, network access and correct instrument IDs.
+
+## 7. Security and current limitations
 
 - The broker status and login/callback endpoints require `X-Admin-Token`.
 - The frontend proxy holds the admin token only in server environment variables.
@@ -89,7 +107,8 @@ If login fails, verify the exact callback URL, backend static egress IP registra
 - Zerodha state must match both the returned `redirect_params` state and the HttpOnly cookie.
 - Callback errors do not echo the broker token or raw callback code.
 - There is no logout/revoke endpoint yet.
-- A stored token is proof of successful token exchange, but account permissions and segment enablement still need broker-side verification before future market-data work.
+- A stored token is proof of successful token exchange, not proof of a continuously streaming market feed. Check Market Overview connection state and last-tick time.
+- Actual exchange data is available only after manually starting the relevant feed with correct current instrument tokens; the local simulator is synthetic.
 - No live orders are possible from this release. The app remains PAPER-only.
 
 ## Official provider references
