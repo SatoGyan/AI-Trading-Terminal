@@ -15,8 +15,8 @@ from app.brokers.zerodha.auth import ZERODHA_TOKEN_URL, ZerodhaAuthClient
 
 def test_shoonya_login_url_and_checksum():
     auth = ShoonyaAuthClient("client-1", "user-1", "secret-1")
-    query = parse_qs(urlparse(auth.build_login_url("state-123")).query)
-    assert query == {"client_id": ["client-1"], "state": ["state-123"]}
+    query = parse_qs(urlparse(auth.build_login_url()).query)
+    assert query == {"client_id": ["client-1"]}
     expected = hashlib.sha256(b"client-1secret-1auth-code").hexdigest()
     assert auth.create_checksum("auth-code") == expected
 
@@ -84,7 +84,7 @@ def test_zerodha_login_url_and_checksum():
     assert query == {
         "v": ["3"],
         "api_key": ["api-key"],
-        "redirect_params": ["state-456"],
+        "redirect_params": ["state=state-456"],
     }
     expected = hashlib.sha256(b"api-keyrequest-tokenapi-secret").hexdigest()
     assert auth.create_checksum("request-token") == expected
