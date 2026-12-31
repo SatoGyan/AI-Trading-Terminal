@@ -28,6 +28,7 @@ class OptionContract(BaseModel):
     strike: float = Field(gt=0)
     option_type: Literal["CE", "PE"]
     lot_size: int = Field(gt=0)
+    tick_size: float = Field(default=0.05, gt=0)
 
 
 class StrategySignal(BaseModel):
