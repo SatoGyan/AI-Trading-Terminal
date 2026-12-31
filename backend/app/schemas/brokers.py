@@ -1,9 +1,4 @@
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-
-BrokerCode = Literal["shoonya", "zerodha"]
 
 
 class BrokerLoginStart(BaseModel):
