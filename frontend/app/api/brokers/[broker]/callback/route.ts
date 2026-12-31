@@ -46,9 +46,11 @@ export async function GET(
         : null
       : cookieState ?? null;
 
+  const providerRejected =
+    providerStatus !== null && providerStatus.toLowerCase() !== "success";
   if (
     !state ||
-    providerStatus === "failed" ||
+    providerRejected ||
     (broker === "shoonya" && !code) ||
     (broker === "zerodha" && !requestToken)
   ) {
