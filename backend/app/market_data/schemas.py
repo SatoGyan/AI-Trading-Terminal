@@ -28,7 +28,7 @@ class MarketDataStatus(BaseModel):
     provider: str
     instrument_count: int
     last_tick_at: datetime | None = None
-    connection_state: Literal["DISCONNECTED", "CONNECTING", "STREAMING", "STALE", "ERROR"]
+    connection_state: Literal["DISCONNECTED", "CONNECTING", "CONNECTED", "STREAMING", "STALE", "ERROR"]
 
 
 class MarketSnapshotResponse(BaseModel):
