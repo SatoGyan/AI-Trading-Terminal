@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CircleAlert, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 
 type Summary = {
@@ -110,7 +110,7 @@ export function PaperTradingPanel() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  async function openTrade(event: React.FormEvent<HTMLFormElement>) {
+  async function openTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setWorking(true);
     setError(null);
@@ -252,7 +252,7 @@ export function PaperTradingPanel() {
             <Field label="Instrument token (optional)">
               <input type="number" min="1" step="1" value={instrumentToken} onChange={(e) => setInstrumentToken(e.target.value)} className="field" placeholder="Current broker token" />
             </Field>
-            <Field label="AI confidence weight (0–1)">
+            <Field label="Signal confidence factor (0–1)">
               <input type="number" min="0" max="1" step="0.05" value={confidence} onChange={(e) => setConfidence(e.target.value)} required className="field" />
             </Field>
           </div>
@@ -308,7 +308,7 @@ export function PaperTradingPanel() {
   );
 }
 
-function Metric({ label, value, icon, positive }: { label: string; value: string; icon?: React.ReactNode; positive?: boolean }) {
+function Metric({ label, value, icon, positive }: { label: string; value: string; icon?: ReactNode; positive?: boolean }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
       <div className="muted flex items-center gap-2 text-[11px]">{icon}{label}</div>
@@ -317,6 +317,6 @@ function Metric({ label, value, icon, positive }: { label: string; value: string
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="block text-[11px] text-slate-300">{label}{children}</label>;
 }
