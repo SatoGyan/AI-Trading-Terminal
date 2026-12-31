@@ -1,0 +1,65 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(".env",),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "AI Trading Terminal"
+    app_env: Literal["development", "test", "staging", "production"] = "development"
+    api_prefix: str = "/api"
+    timezone: str = "Asia/Kolkata"
+    log_level: str = "INFO"
+
+    database_url: str = "postgresql+asyncpg://ai_trading:local_dev_only_change_me@localhost:5432/ai_trading_terminal"
+    redis_url: str = "redis://localhost:6379/0"
+
+    trading_mode: Literal["PAPER", "LIVE"] = "PAPER"
+    live_trading_enabled: bool = False
+    admin_api_token: SecretStr | None = None
+    default_execution_broker: Literal["NONE", "SHOONYA", "ZERODHA"] = "NONE"
+    allowed_brokers: list[str] = Field(default_factory=lambda: ["SHOONYA", "ZERODHA"])
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    openai_api_key: str | None = None
+    openai_model: str | None = None
+    shoonya_client_id: str | None = None
+    shoonya_user_id: str | None = None
+    shoonya_secret_code: str | None = None
+    zerodha_api_key: str | None = None
+    zerodha_api_secret: str | None = None
+
+    @field_validator("allowed_brokers", mode="before")
+    @classmethod
+    def parse_brokers(cls, value):
+        if isinstance(value, str):
+            return [item.strip().upper() for item in value.split(",") if item.strip()]
+        return value
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_origins(cls, value):
+        if isinstance(value, str) and not value.lstrip().startswith("["):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+    @model_validator(mode="after")
+    def enforce_safe_trading_defaults(self):
+        if self.trading_mode != "PAPER" or self.live_trading_enabled:
+            raise ValueError("Live trading is unavailable in Phase 1; use PAPER with LIVE_TRADING_ENABLED=false")
+        if self.default_execution_broker != "NONE" and self.default_execution_broker not in self.allowed_brokers:
+            raise ValueError("DEFAULT_EXECUTION_BROKER must be included in ALLOWED_BROKERS")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
