@@ -94,7 +94,13 @@ The adapters authenticate and reconnect automatically, restore subscriptions, me
 
 Never commit `.env` or `.env.local`. Never paste OTPs, API secrets or access tokens into chat.
 
-## 6. PAPER OMS and risk defaults
+## 6. Broker instrument master and contract selection
+
+After connecting Shoonya or Zerodha in Broker Connections, choose the matching broker source in the PAPER entry form and select **Sync Instrument Master**. Shoonya NSE/NFO symbol ZIPs and Kite's authenticated CSV master are downloaded server-side, normalized and saved in PostgreSQL. Search filters by underlying, option type and NFO segment; selecting a contract fills its token, exchange-specific live-feed symbol and lot size.
+
+Refresh the instrument master daily before trading because derivative contracts, tokens, expiry and lot sizes can change. The local synthetic data feed does not require a broker master. The live market feed still needs you to add the selected contract's subscription mapping in Market Overview.
+
+## 7. PAPER OMS and risk defaults
 
 The dashboard includes a persistent PAPER account and trade journal. Default local settings are:
 - Starting capital: ₹100,000
@@ -108,6 +114,10 @@ Adjust these in `backend/.env` before starting the API. The UI requires option-p
 
 Paper positions are saved in PostgreSQL and survive application restarts. Paper order requests never call the broker order APIs.
 
+## 8. Optional OpenAI advisory
+
+Set `OPENAI_API_KEY` and `OPENAI_MODEL` in `backend/.env` to enable `POST /api/ai/advisory`. The endpoint reviews a pre-created deterministic signal and a supplied market context using structured output. It can return SUPPORTS, CAUTION or NO_OPINION plus reasons and risk flags. It cannot create/change a signal, set entry/stop/target/quantity, allocate capital, call a broker, or override the deterministic Risk Engine. The app still starts without an OpenAI key.
+
 ## Current boundary
 
-The local simulator is synthetic and is not exchange data. A real live-feed test requires your broker API session, account permissions and correct instrument tokens. Strategy evaluation and risk calculations are deterministic code modules; automated market-wide scanning and scheduled signal orchestration, OpenAI advisory and live order execution are not yet complete. Live order execution remains disabled.
+The local simulator is synthetic and is not exchange data. A real live-feed test requires your broker API session, account permissions and correct instrument tokens. Strategy evaluation and risk calculations are deterministic code modules; automated market-wide scanning and scheduled signal orchestration and live order execution are not yet complete. Live order execution remains disabled.
