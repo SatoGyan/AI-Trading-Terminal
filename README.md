@@ -1,39 +1,86 @@
-# AI-Trading-Terminal
+# AI Trading Terminal
 
-A safety-first AI-assisted trading platform foundation for NIFTY 50 and BANKNIFTY options, designed for Shoonya and Zerodha with **one active execution broker at a time**.
+A local-first AI-assisted trading platform for NIFTY 50 and BANKNIFTY options, designed for Shoonya and Zerodha. The architecture keeps market data, strategy decisions, deterministic risk checks and order execution as separate services.
 
 ## Safety defaults
 
-- `TRADING_MODE=PAPER`
-- `LIVE_TRADING_ENABLED=false`
-- No broker order submission or AI trade decision code exists in Phase 1.
-- PostgreSQL is the durable source of truth. Redis is cache/coordination only.
-- AI output in future phases is advisory; deterministic risk checks must approve every order proposal.
-- Broker switching must be blocked until the active broker's orders and positions are reconciled.
+- `TRADING_MODE=PAPER` — paper mode is mandatory in this release.
+- `LIVE_TRADING_ENABLED=false` — live order execution is not implemented.
+- `DEFAULT_EXECUTION_BROKER=NONE` — neither broker is selected for execution.
+- Broker OAuth tokens are encrypted before PostgreSQL persistence.
+- The dashboard is protected by a server-verified password and HttpOnly session cookie.
+- Local synthetic market data is explicitly labeled `SIMULATED`; it is never presented as an exchange feed.
+- PostgreSQL is the durable source of truth. Redis is infrastructure for later coordination features.
 
-## Stack
+## Implemented
 
-- Backend: Python 3.12+, FastAPI, Pydantic Settings, SQLAlchemy Async, Alembic
-- Frontend: Next.js App Router, React, TypeScript, Tailwind CSS
-- Data: PostgreSQL 16+, Redis 7+
-- Tests / quality: Pytest, Ruff, TypeScript
+- FastAPI backend, async SQLAlchemy, PostgreSQL migrations and Redis health check.
+- Next.js 15 / React 19 dashboard with a private login gate.
+- Shoonya and Zerodha OAuth login/callback flows, hashed one-time state validation and encrypted token storage.
+- Broker connection status that never returns access tokens.
+- Local synthetic NIFTY 50 and BANKNIFTY ticks for UI and engine development.
+- Market-data status and snapshot REST endpoints.
+- Pytest, Ruff, TypeScript and production-build CI.
 
-## Local setup
+## Not yet enabled
 
-1. Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`.
-2. Start infrastructure: `docker compose up -d postgres redis`
-3. Backend: `cd backend && python -m venv .venv && source .venv/bin/activate && pip install -e '.[dev]'`
-4. Apply migrations: `cd backend && alembic upgrade head`
-5. Run API: `cd backend && uvicorn app.main:app --reload --port 8020`
-6. Frontend: `cd frontend && npm install && npm run dev`
+- Actual Shoonya / Kite live WebSocket market-data adapters.
+- Instrument-master download and option-chain synchronization.
+- Strategy scanner, OpenAI decision support, risk allocator and persistent paper OMS.
+- Live order placement, modification or cancellation.
 
-API docs: `http://localhost:8020/docs`
-Frontend: `http://localhost:3000`
+The dashboard may show a broker OAuth session as active after a successful token exchange. That does not yet mean a live market feed is connected. Live execution must remain disabled until broker adapters, reconciliation and independent risk controls are implemented and tested.
 
-## Phase 1 scope
+## Local setup (Windows)
 
-This starter establishes configuration, health/readiness endpoints, async database access, durable application settings, the initial migration, a dashboard shell and CI. Broker authentication, live market feeds, OpenAI decisioning, strategies, risk sizing and execution are intentionally not implemented yet.
+Requirements: Python 3.12+, Node.js 20+, Docker Desktop with Compose, and Git.
 
-## Important
+1. Clone the repository and open its folder:
+   ```powershell
+   git clone https://github.com/SatoGyan/AI-Trading-Terminal.git
+   cd AI-Trading-Terminal
+   ```
+2. Create the local environment files:
+   ```powershell
+   Copy-Item backend/.env.example backend/.env
+   Copy-Item frontend/.env.example frontend/.env.local
+   ```
+3. Start PostgreSQL and Redis:
+   ```powershell
+   docker compose up -d postgres redis
+   ```
+4. Install and migrate the backend:
+   ```powershell
+   cd backend
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   python -m pip install --upgrade pip
+   pip install -e ".[dev]"
+   alembic upgrade head
+   uvicorn app.main:app --reload --port 8020
+   ```
+5. In a second terminal, install and run the frontend:
+   ```powershell
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+6. Open `http://localhost:3000`. The example backend env enables the local `SIMULATED` feed. Synthetic values are marked DEMO and are not real market prices.
 
-Do not enable live trading by changing environment variables alone. Live trading requires completed broker adapters, order reconciliation, independent risk controls, recovery tests and verification of current broker/exchange requirements. This repository is not investment advice or a guarantee of trading performance.
+For macOS/Linux, activate the virtual environment with `source .venv/bin/activate`.
+
+## Local environment and broker credentials
+
+The example frontend dashboard password and session secret are blank by design. Set `DASHBOARD_ACCESS_PASSWORD` and a random `APP_SESSION_SECRET` (at least 32 characters) in `frontend/.env.local` before signing in. Set matching `ADMIN_API_TOKEN` and `BACKEND_ADMIN_TOKEN` values, plus a Fernet key, in backend/frontend server environments before using broker OAuth.
+
+Actual broker API keys are optional for the simulator and must only be added to local server-side environment files. Never commit real credentials or paste them into chat. Shoonya also requires the backend's static public egress IP to be whitelisted with the broker.
+
+See [Broker OAuth setup](docs/BROKER_OAUTH_SETUP.md) and [Local development](docs/LOCAL_DEVELOPMENT.md) for details.
+
+## Verification
+
+From `backend/`: `ruff check app tests`, `alembic upgrade head`, and `pytest -q`.
+
+From `frontend/`: `npx tsc --noEmit` and `npm run build`.
+
+This software is an engineering project, not investment advice or a guarantee of trading performance. Do not enable real-money execution based on a successful build or simulated data.
