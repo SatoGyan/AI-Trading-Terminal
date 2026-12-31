@@ -190,6 +190,11 @@ export function MarketOverview() {
         </div>
       )}
       {notice && <p className="mt-4 rounded-lg border border-cyan-900 bg-cyan-950/30 p-3 text-xs text-cyan-200">{notice}</p>}
+      {status?.connection_state === "STALE" && (
+        <p className="mt-4 rounded-lg border border-amber-900 bg-amber-950/30 p-3 text-xs text-amber-200">
+          Market feed is stale. Values below are the last received snapshots, not live quotes. Wait for fresh ticks before opening a PAPER position.
+        </p>
+      )}
 
       {!error && snapshot?.items.length ? (
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -204,14 +209,20 @@ export function MarketOverview() {
                 </div>
                 <span className="rounded-md bg-slate-800 px-2 py-1 text-[10px] text-slate-300">{tick.symbol}</span>
               </div>
-              <p className="mt-4 text-2xl font-semibold tabular-nums">{number(tick.last_price)} <span className="muted text-xs font-normal">pts</span></p>
-              <p className={tick.change >= 0 ? "mt-1 text-sm text-emerald-300" : "mt-1 text-sm text-rose-300"}>
-                {tick.change >= 0 ? "+" : ""}{number(tick.change)} ({tick.change_percent.toFixed(2)}%)
-              </p>
+              {tick.last_price > 0 ? (
+                <>
+                  <p className="mt-4 text-2xl font-semibold tabular-nums">{number(tick.last_price)} <span className="muted text-xs font-normal">pts</span></p>
+                  <p className={tick.change >= 0 ? "mt-1 text-sm text-emerald-300" : "mt-1 text-sm text-rose-300"}>
+                    {tick.change >= 0 ? "+" : ""}{number(tick.change)} ({tick.change_percent.toFixed(2)}%)
+                  </p>
+                </>
+              ) : (
+                <p className="mt-4 text-sm font-medium text-amber-200">Waiting for valid LTP</p>
+              )}
               <div className="muted mt-4 grid grid-cols-3 gap-2 border-t border-slate-800 pt-3 text-[11px]">
-                <div><span className="block">Day High</span><strong className="mt-1 block text-slate-200">{number(tick.high_price)}</strong></div>
-                <div><span className="block">Day Low</span><strong className="mt-1 block text-slate-200">{number(tick.low_price)}</strong></div>
-                <div><span className="block">Volume</span><strong className="mt-1 block text-slate-200">{number(tick.volume)}</strong></div>
+                <div><span className="block">Day High</span><strong className="mt-1 block text-slate-200">{tick.high_price > 0 ? number(tick.high_price) : "—"}</strong></div>
+                <div><span className="block">Day Low</span><strong className="mt-1 block text-slate-200">{tick.low_price > 0 ? number(tick.low_price) : "—"}</strong></div>
+                <div><span className="block">Volume</span><strong className="mt-1 block text-slate-200">{tick.last_price > 0 ? number(tick.volume) : "—"}</strong></div>
               </div>
             </article>
           ))}
