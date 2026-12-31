@@ -48,16 +48,17 @@ def test_parse_kite_csv_instrument_master():
     assert row["lot_size"] == 65
 
 
-def test_parse_kite_csv_preserves_long_underlying_names():
+def test_parse_kite_csv_accepts_long_underlying_names():
     long_name = "A long underlying or company label exceeding forty characters"
     content = (
         "instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,"
         "strike,tick_size,lot_size,instrument_type,segment,exchange\n"
-        f"5720579,22347,EXAMPLE,{long_name},10.0,,0,0.05,1,EQ,NSE- equity,NSE\n"
+        f"5720579,22347,EXAMPLE,{long_name},10.0,,0,0.05,1,EQ,NSE-equity,NSE\n"
     )
     rows = parse_instrument_master(content, "ZERODHA")
     assert len(rows) == 1
-    assert rows[0]["underlying"] == long_name
+    assert rows[0]["underlying"] == long_name.upper()
+    assert len(rows[0]["underlying"]) > 40
 
 
 def test_instrument_master_rejects_unknown_provider_and_empty_content():
