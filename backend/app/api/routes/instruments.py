@@ -49,7 +49,7 @@ async def _latest_active_session(db: AsyncSession, broker: str) -> BrokerSession
 async def search_instruments(
     db: DbSession,
     source: Literal["SHOONYA", "ZERODHA"] = Query(...),
-    underlying: str | None = Query(default=None, min_length=1, max_length=40),
+    underlying: str | None = Query(default=None, min_length=1, max_length=255),
     instrument_type: str | None = Query(default=None, min_length=1, max_length=20),
     exchange: str | None = Query(default=None, min_length=1, max_length=10),
     query: str | None = Query(default=None, min_length=1, max_length=80),
