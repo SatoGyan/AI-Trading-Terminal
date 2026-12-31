@@ -1,4 +1,5 @@
 import hmac
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,13 +23,17 @@ def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
 
 
 @router.get("")
-async def get_application_settings(db: AsyncSession = Depends(get_db)) -> dict:
+async def get_application_settings(
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
     return {"settings": await read_settings(db)}
 
 
 @router.put("/{key}", dependencies=[Depends(require_admin)])
 async def put_application_setting(
-    key: str, payload: SettingUpdate, db: AsyncSession = Depends(get_db)
+    key: str,
+    payload: SettingUpdate,
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     try:
         setting = await write_setting(db, key, payload.value)
