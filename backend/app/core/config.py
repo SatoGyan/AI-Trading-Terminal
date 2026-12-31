@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     trading_mode: Literal["PAPER", "LIVE"] = "PAPER"
     live_trading_enabled: bool = False
+    market_data_mode: Literal["OFF", "SIMULATED"] = "OFF"
     admin_api_token: SecretStr | None = None
     broker_token_encryption_key: SecretStr | None = None
     default_execution_broker: Literal["NONE", "SHOONYA", "ZERODHA"] = "NONE"
