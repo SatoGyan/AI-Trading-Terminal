@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+import pytest_asyncio
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -9,19 +10,19 @@ from sqlalchemy.pool import NullPool
 
 from app.brokers.base import BrokerName, BrokerSessionGrant
 from app.brokers.oauth_state import generate_oauth_state
+from app.core.config import get_settings
+from app.core.token_vault import TokenVault
+from app.db.models.broker_session import BrokerSession
+from app.db.models.oauth_login_state import OAuthLoginState
 from app.services.broker_session_service import (
     consume_oauth_login_state,
     create_oauth_login_state,
     load_active_broker_token,
     persist_broker_session,
 )
-from app.core.token_vault import TokenVault
-from app.db.models.broker_session import BrokerSession
-from app.db.models.oauth_login_state import OAuthLoginState
-from app.core.config import get_settings
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def db_session():
     engine = create_async_engine(get_settings().database_url, poolclass=NullPool)
     factory = async_sessionmaker(engine, expire_on_commit=False)
