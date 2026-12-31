@@ -107,7 +107,10 @@ async def complete_broker_login(
     provider = _validate_broker(broker)
     valid_state = await consume_oauth_login_state(db, provider, payload.state)
     if not valid_state:
-        raise HTTPException(status_code=400, detail="OAuth state is invalid, expired, or already used")
+        raise HTTPException(
+            status_code=400,
+            detail="OAuth state is invalid, expired, or already used",
+        )
 
     try:
         if provider == "shoonya":
