@@ -27,7 +27,7 @@ def parse_kite_binary_message(
     message: bytes,
     token_symbols: dict[int, str],
 ) -> list[MarketTick]:
-    """Parse Kite LTP, index, quote and full packets. Heartbeats return an empty list."""
+    """Parse Kite index, quote and full packets; discard packets without a valid LTP."""
     if len(message) <= 1:
         return []
     if len(message) < 2:
@@ -53,7 +53,14 @@ def parse_kite_binary_message(
             continue
 
         last_price = _price(_int32(packet, 4))
+        # Kite LTP-only frames do not carry the OHLC/previous-close fields required
+        # by MarketTick. The feed is requested in full mode, so ignore these frames.
         if packet_length == 8:
+            continue
+        # Some illiquid/closed-market contracts can arrive with a zero LTP while
+        # still carrying a non-zero previous close. Never turn that into a -100%
+        # price update or send it to PAPER SL/Target processing.
+        if last_price <= 0:
             continue
 
         if packet_length in {28, 32}:
