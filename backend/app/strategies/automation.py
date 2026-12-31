@@ -45,10 +45,15 @@ def is_market_session_open(now: datetime | None = None) -> bool:
 
 
 def normalize_underlying(tick: MarketTick) -> str | None:
-    raw = "".join(ch for ch in f"{tick.symbol} {tick.display_name}".upper() if ch.isalnum())
-    if "BANKNIFTY" in raw or "NIFTYBANK" in raw:
+    # Match exact index aliases only. An option symbol such as BANKNIFTY...CE
+    # must never be mistaken for the underlying index quote.
+    aliases = {
+        "".join(ch for ch in value.upper() if ch.isalnum())
+        for value in (tick.symbol, tick.display_name)
+    }
+    if aliases.intersection({"BANKNIFTY", "NIFTYBANK", "NIFTYBANKINDEX"}):
         return "BANKNIFTY"
-    if "NIFTY50" in raw or raw.strip() == "NIFTY":
+    if aliases.intersection({"NIFTY50", "NIFTY", "NIFTY50INDEX"}):
         return "NIFTY"
     return None
 
