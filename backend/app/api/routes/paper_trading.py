@@ -59,7 +59,10 @@ async def create_paper_trade(
         logger.info("Duplicate or conflicting PAPER trade request")
         raise HTTPException(
             status_code=409,
-            detail="A trade with this signal key already exists or a database constraint rejected it",
+            detail=(
+                "A trade with this signal key already exists or a database constraint "
+                "rejected it"
+            ),
         ) from exc
     except Exception as exc:
         await db.rollback()
