@@ -5,6 +5,7 @@ import { StatusCard } from "../components/status-card";
 import { BrokerPanel } from "../components/broker-panel";
 import { MarketOverview } from "../components/market-overview";
 import { PaperTradingPanel } from "../components/paper-trading-panel";
+import { AIAdvisoryPanel } from "../components/ai-advisory-panel";
 import { hasValidDashboardSession, SESSION_COOKIE_NAME } from "../lib/server-auth";
 
 const nav = ["Overview", "AI Analysis", "Strategies", "Signals", "Positions", "Orders", "Backtesting", "Broker Accounts", "Risk Controller", "Settings"];
@@ -40,8 +41,9 @@ export default async function DashboardPage() {
         <MarketOverview />
         <section className="panel p-5"><div className="flex items-center gap-2"><ShieldCheck className="text-emerald-300" size={18}/><h3 className="font-semibold">Safety Controls</h3></div><div className="mt-6 space-y-4 text-sm"><p className="flex items-center justify-between"><span className="muted">Trading Mode</span><strong>PAPER</strong></p><p className="flex items-center justify-between"><span className="muted">Live Trading</span><strong className="text-rose-300">Disabled</strong></p><p className="flex items-center justify-between"><span className="muted">Order Execution</span><strong>Not Available</strong></p></div></section>
       </div>
+      <AIAdvisoryPanel />
       <PaperTradingPanel />
-      <section className="panel mt-6 p-5"><div className="flex items-center gap-2"><BrainCircuit className="text-violet-300" size={18}/><h3 className="font-semibold">AI Decision Center</h3></div><p className="muted mt-3 text-sm">AI analysis remains advisory-only and is not yet allowed to create signals or orders. Deterministic risk validation is enforced independently.</p></section>
+
       <footer className="muted mt-8 flex items-center gap-2 text-xs"><Wallet size={14}/> Local-first development · Synthetic data only · Live trading disabled.</footer>
     </section>
   </main>;
