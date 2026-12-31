@@ -9,7 +9,7 @@ from app.core.config import get_settings
 from app.db.models.paper_trade import PaperTrade
 from app.market_data.schemas import MarketTick
 from app.risk.engine import RiskEngine
-from app.risk.schemas import RiskConfig, RiskRequest
+from app.risk.schemas import RiskConfig, RiskDecision, RiskRequest
 from app.trading.schemas import PaperTradeOpenRequest
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -54,7 +54,10 @@ async def _locked_risk_snapshot(db: AsyncSession, day: date) -> dict[str, Decima
         select(PaperTrade).where(PaperTrade.trade_date == day)
     )
     today_rows = list(today_rows_result.scalars().all())
-    open_rows = [row for row in today_rows if row.status == "OPEN"]
+    open_rows_result = await db.execute(
+        select(PaperTrade).where(PaperTrade.status == "OPEN")
+    )
+    open_rows = list(open_rows_result.scalars().all())
     daily_realized = sum(
         (Decimal(row.realized_pnl) for row in today_rows if row.status == "CLOSED"),
         Decimal("0"),
@@ -86,14 +89,12 @@ async def _locked_risk_snapshot(db: AsyncSession, day: date) -> dict[str, Decima
 async def open_paper_trade(
     db: AsyncSession,
     payload: PaperTradeOpenRequest,
-) -> tuple[bool, object, PaperTrade | None]:
+) -> tuple[bool, RiskDecision, PaperTrade | None]:
     day = _session_date()
     snapshot = await _locked_risk_snapshot(db, day)
     account_equity = float(snapshot["equity"])
     available_capital = float(snapshot["available"])
     if account_equity <= 0 or available_capital <= 0:
-        from app.risk.schemas import RiskDecision
-
         decision = RiskDecision(approved=False, reason="PAPER_CAPITAL_EXHAUSTED")
         return False, decision, None
 
@@ -181,7 +182,11 @@ async def process_paper_tick(db: AsyncSession, tick: MarketTick) -> int:
         return 0
     result = await db.execute(
         select(PaperTrade)
-        .where(PaperTrade.status == "OPEN", PaperTrade.symbol == tick.symbol)
+        .where(
+            PaperTrade.status == "OPEN",
+            PaperTrade.symbol == tick.symbol,
+            PaperTrade.source == tick.source,
+        )
         .with_for_update()
     )
     trades = list(result.scalars().all())
