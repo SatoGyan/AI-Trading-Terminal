@@ -120,7 +120,7 @@ class MarketFeedManager:
             return
         error = task.exception()
         if error is not None:
-            logger.error("Market feed task failed", exc_info=error)
+            logger.error("Market feed task failed: %s", error)
             market_data_engine.set_connection_state("ERROR")
 
     async def start_shoonya(
