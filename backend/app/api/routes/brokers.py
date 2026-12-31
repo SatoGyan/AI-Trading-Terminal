@@ -79,15 +79,18 @@ def _zerodha_client() -> ZerodhaAuthClient:
 @router.post("/{broker}/login", response_model=BrokerLoginStart)
 async def start_broker_login(broker: str, db: DbSession) -> BrokerLoginStart:
     provider = _validate_broker(broker)
+    if provider == "shoonya":
+        client = _shoonya_client()
+    else:
+        client = _zerodha_client()
+
     state = generate_oauth_state()
     await create_oauth_login_state(db, provider, state, ttl_seconds=600)
 
     if provider == "shoonya":
-        client = _shoonya_client()
         # Shoonya's manual OAuth authorize URL documents client_id only.
         authorization_url = client.build_login_url()
     else:
-        client = _zerodha_client()
         # Kite forwards redirect_params to the registered redirect URL.
         authorization_url = client.build_login_url(state)
 
