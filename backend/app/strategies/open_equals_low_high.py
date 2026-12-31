@@ -89,8 +89,8 @@ class OpenEqualsLowHighStrategy:
             option=option,
             underlying_price=snapshot.last_price,
             trigger_price=snapshot.last_price,
-            stop_price=stop_price,
-            target_price=target_price,
+            underlying_stop_price=stop_price,
+            underlying_target_price=target_price,
             reason=reason,
             created_at=datetime.now(UTC),
         )
