@@ -1,0 +1,102 @@
+import asyncio
+from datetime import UTC, datetime
+
+from app.market_data.engine import market_data_engine
+from app.market_data.schemas import MarketTick
+
+
+class MarketFeedManager:
+    """Owns the single market-data WebSocket task for the application process."""
+
+    def __init__(self) -> None:
+        self._task: asyncio.Task[None] | None = None
+        self._stop_event: asyncio.Event | None = None
+        self._broker: str | None = None
+        self._symbols: list[str] = []
+
+    async def stop(self) -> None:
+        if self._stop_event is not None:
+            self._stop_event.set()
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+        self._task = None
+        self._stop_event = None
+        self._broker = None
+        self._symbols = []
+        market_data_engine.disable()
+
+    async def _on_tick(self, tick: MarketTick) -> None:
+        market_data_engine.publish(tick)
+
+    def _on_task_done(self, task: asyncio.Task[None]) -> None:
+        if task.cancelled():
+            return
+        error = task.exception()
+        if error is not None:
+            market_data_engine.set_connection_state("ERROR")
+
+    async def start_shoonya(
+        self,
+        user_id: str,
+        account_id: str,
+        access_token: str,
+        subscriptions: list[str],
+    ) -> None:
+        from app.brokers.shoonya.market_data import ShoonyaMarketFeed
+
+        await self.stop()
+        market_data_engine.prepare_live_feed("SHOONYA")
+        self._broker = "SHOONYA"
+        self._symbols = subscriptions
+        self._stop_event = asyncio.Event()
+        feed = ShoonyaMarketFeed(user_id, account_id, access_token)
+        self._task = asyncio.create_task(
+            feed.run(subscriptions, self._on_tick, self._stop_event),
+            name="shoonya-market-feed",
+        )
+        self._task.add_done_callback(self._on_task_done)
+
+    async def start_zerodha(
+        self,
+        api_key: str,
+        access_token: str,
+        token_symbols: dict[int, str],
+    ) -> None:
+        from app.brokers.zerodha.market_data import ZerodhaMarketFeed
+
+        await self.stop()
+        market_data_engine.prepare_live_feed("ZERODHA")
+        self._broker = "ZERODHA"
+        self._symbols = list(token_symbols.values())
+        self._stop_event = asyncio.Event()
+        feed = ZerodhaMarketFeed(api_key, access_token)
+        self._task = asyncio.create_task(
+            feed.run(token_symbols, self._on_tick, self._stop_event),
+            name="zerodha-market-feed",
+        )
+        self._task.add_done_callback(self._on_task_done)
+
+    def status(self) -> dict[str, object]:
+        base = market_data_engine.status()
+        now = datetime.now(UTC)
+        if (
+            base.mode == "LIVE"
+            and base.last_tick_at is not None
+            and (now - base.last_tick_at).total_seconds() > 15
+        ):
+            base = base.model_copy(
+                update={"ready": False, "connection_state": "STALE"}
+            )
+        return {
+            **base.model_dump(mode="json"),
+            "broker": self._broker,
+            "subscriptions": len(self._symbols),
+            "task_running": self._task is not None and not self._task.done(),
+        }
+
+
+market_feed_manager = MarketFeedManager()
