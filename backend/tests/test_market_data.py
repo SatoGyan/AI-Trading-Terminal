@@ -16,8 +16,15 @@ async def test_simulated_market_feed_publishes_explicit_demo_ticks():
 
         assert status.ready is True
         assert status.simulated is True
-        assert status.instrument_count == 2
-        assert {tick.symbol for tick in snapshot.items} == {"NIFTY50", "BANKNIFTY"}
+        assert status.instrument_count == 6
+        assert {tick.symbol for tick in snapshot.items} == {
+            "NIFTY50",
+            "BANKNIFTY",
+            "NIFTY-DEMO-CE",
+            "NIFTY-DEMO-PE",
+            "BANKNIFTY-DEMO-CE",
+            "BANKNIFTY-DEMO-PE",
+        }
         assert all(tick.source == "SIMULATED" for tick in snapshot.items)
         assert all("DEMO" in tick.display_name for tick in snapshot.items)
     finally:
