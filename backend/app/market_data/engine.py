@@ -1,5 +1,6 @@
 import asyncio
 import random
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from app.core.config import get_settings
@@ -71,6 +72,7 @@ class MarketDataEngine:
             else "Disabled"
         )
         self._connection_state = "DISCONNECTED"
+        self._tick_handler: Callable[[MarketTick], None] | None = None
         self._volume = {item["symbol"]: 0 for item in self._DEMO_INSTRUMENTS}
 
     async def start(self) -> None:
@@ -106,8 +108,7 @@ class MarketDataEngine:
                 )
                 self._volume[symbol] += self._random.randint(1, 250)
                 change = last_price - instrument["previous_close"]
-                self.publish(
-                    MarketTick(
+                tick = MarketTick(
                         symbol=symbol,
                         display_name=instrument["display_name"],
                         last_price=round(last_price, 2),
@@ -123,8 +124,16 @@ class MarketDataEngine:
                         timestamp=now,
                         source="SIMULATED",
                     )
-                )
+                self.publish(tick)
+                if self._tick_handler is not None:
+                    self._tick_handler(tick)
             await asyncio.sleep(self.tick_interval_seconds)
+
+    def set_tick_handler(
+        self,
+        handler: Callable[[MarketTick], None] | None,
+    ) -> None:
+        self._tick_handler = handler
 
     def publish(self, tick: MarketTick) -> None:
         self._latest[tick.symbol] = tick
