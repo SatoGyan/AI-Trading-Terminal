@@ -1,0 +1,92 @@
+# Broker OAuth setup and dashboard connection
+
+## What is implemented
+
+- Protected FastAPI endpoints to start a Shoonya or Zerodha login and complete the callback.
+- Next.js server-side proxy routes. The backend admin token stays in server environment variables and is never exposed to browser JavaScript.
+- HttpOnly, SameSite=Lax, short-lived browser cookie for the Shoonya OAuth state round-trip.
+- A database-backed, hashed, one-time state record consumed by the backend callback.
+- Zerodha's documented `redirect_params` field carries `state=<random-value>` back to the registered callback.
+- Access tokens are encrypted with Fernet before PostgreSQL persistence.
+- Dashboard connection status uses a server-side proxy and never returns access tokens.
+
+No order placement, modification, cancellation, market-feed subscription, or execution-broker selection is implemented by these routes.
+
+## 1. Configure backend environment
+
+Set these values in the backend environment (do not commit real values):
+
+- `ADMIN_API_TOKEN`: long random secret used only for trusted server-to-server calls.
+- `BROKER_TOKEN_ENCRYPTION_KEY`: a Fernet key; generate once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep a protected backup and reuse the same key across restarts.
+- `SHOONYA_CLIENT_ID`, `SHOONYA_USER_ID`, `SHOONYA_SECRET_CODE`.
+- `ZERODHA_API_KEY`, `ZERODHA_API_SECRET`.
+
+Keep `TRADING_MODE=PAPER` and `LIVE_TRADING_ENABLED=false`.
+
+## 2. Configure frontend server environment
+
+Set these in the Next.js server environment:
+
+- `BACKEND_API_URL`: backend API base URL ending in `/api`, for example `https://api.example.com/api`.
+- `BACKEND_ADMIN_TOKEN`: exactly the same secret as backend `ADMIN_API_TOKEN`.
+
+Do not prefix either with `NEXT_PUBLIC_`. These are server-only secrets.
+
+## 3. Register exact callback URLs with brokers
+
+The registered redirect URL for both providers must point to the Next.js host:
+
+- Shoonya: `https://<your-frontend-host>/api/brokers/shoonya/callback`
+- Zerodha: `https://<your-frontend-host>/api/brokers/zerodha/callback`
+
+Use the exact HTTPS URL, including path and case. In local development, configure the corresponding local callback URL only if the broker portal supports it. A public HTTPS test host is usually easier.
+
+### Shoonya prerequisite
+
+Shoonya requires the API Client ID's static public IP to be whitelisted before OAuth token exchange can succeed. Whitelist the static egress IP of the backend server, not the developer laptop IP, when the backend performs the token exchange. The manual OAuth flow documents the authorize URL with `client_id`, then redirects to the registered URL with a one-time `code`; it does not document a `state` query parameter. This implementation therefore keeps state in a short-lived HttpOnly cookie on the frontend host and validates its digest in PostgreSQL.
+
+### Zerodha prerequisite
+
+Register the exact redirect URL in the Kite Connect developer console. The login URL uses `v=3` and `api_key`; `redirect_params` carries a URL-encoded `state=<value>` string to the redirect URL. The backend validates that callback state matches the short-lived HttpOnly cookie and the one-time database record.
+
+## 4. Database migration
+
+Run:
+
+```bash
+cd backend
+alembic upgrade head
+```
+
+Migration `0002_broker_sessions` creates the broker session and OAuth state tables. Session tokens are encrypted before insert; the raw token is not returned by the API.
+
+## 5. Connect from dashboard
+
+1. Start PostgreSQL and Redis.
+2. Start the backend and frontend with the environment values above.
+3. Open the dashboard's Broker Accounts panel.
+4. Select Connect Broker for a configured provider.
+5. Complete login on the broker-hosted page.
+6. The callback is forwarded from Next.js to FastAPI; the one-time state is consumed and the token exchange is performed server-side.
+7. Refresh dashboard status. A successful token exchange and account identity match will show an active session with an expiry time.
+
+If login fails, verify the exact callback URL, backend static egress IP registration (Shoonya), API access enablement, credential values and the server environment. Never paste passwords, OTPs, API secrets or access tokens into chat or issue trackers.
+
+## 6. Security and current limitations
+
+- The broker status and login/callback endpoints require `X-Admin-Token`.
+- The frontend proxy holds the admin token only in server environment variables.
+- OAuth state is hashed in PostgreSQL, expires after ten minutes, and is consumed once.
+- Shoonya's manual OAuth flow has no documented state parameter; the frontend callback cookie is required.
+- Zerodha state must match both the returned `redirect_params` state and the HttpOnly cookie.
+- Callback errors do not echo the broker token or raw callback code.
+- There is no logout/revoke endpoint yet.
+- A stored token is proof of successful token exchange, but account permissions and segment enablement still need broker-side verification before future market-data work.
+- No live orders are possible from this release. The app remains PAPER-only.
+
+## Official provider references
+
+- Shoonya manual OAuth: https://www.shoonya.com/api-documentation/manual-authentication-oauth
+- Shoonya authentication overview: https://shoonya.com/api-documentation/auth-overview
+- Shoonya IP whitelisting: https://www.shoonya.com/api-documentation/ip-whitelisting
+- Kite Connect login and request-token exchange: https://kite.trade/docs/connect/v3/user/
