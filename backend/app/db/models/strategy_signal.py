@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     Date,
     DateTime,
@@ -55,7 +56,7 @@ class StrategySignalRecord(Base):
     underlying_target_price: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     option_symbol: Mapped[str] = mapped_column(String(100), nullable=False)
     option_feed_symbol: Mapped[str] = mapped_column(String(100), nullable=False)
-    option_instrument_token: Mapped[int] = mapped_column(Integer, nullable=False)
+    option_instrument_token: Mapped[int] = mapped_column(BigInteger, nullable=False)
     option_exchange: Mapped[str] = mapped_column(String(10), nullable=False)
     option_expiry: Mapped[date] = mapped_column(Date, nullable=False)
     option_strike: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
