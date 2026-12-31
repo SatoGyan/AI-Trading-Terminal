@@ -4,7 +4,8 @@ from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -70,16 +71,16 @@ def _tick_is_fresh(tick: MarketTick, now: datetime) -> bool:
 
 
 async def get_or_create_state(db) -> StrategyAutomationState:
+    await db.execute(
+        pg_insert(StrategyAutomationState)
+        .values(id=1, enabled=False, status="DISABLED")
+        .on_conflict_do_nothing(index_elements=["id"])
+    )
+    await db.commit()
     result = await db.execute(
         select(StrategyAutomationState).where(StrategyAutomationState.id == 1)
     )
-    state = result.scalar_one_or_none()
-    if state is None:
-        state = StrategyAutomationState(id=1, enabled=False, status="DISABLED")
-        db.add(state)
-        await db.commit()
-        await db.refresh(state)
-    return state
+    return result.scalar_one()
 
 
 async def set_automation_enabled(db, enabled: bool) -> StrategyAutomationState:
@@ -189,13 +190,27 @@ class StrategyAutomationManager:
             await db.commit()
             return
 
+        day = india_session_date(now)
+        await db.execute(
+            update(StrategySignalRecord)
+            .where(
+                StrategySignalRecord.status == "WAITING_OPTION_TICK",
+                StrategySignalRecord.session_date < day,
+            )
+            .values(
+                status="REJECTED",
+                risk_reason="SESSION_ENDED_WITHOUT_OPTION_TICK",
+            )
+        )
         state.status = "SCANNING"
         state.last_error = None
         await db.commit()
 
+        index_ticks = 0
         for tick in ticks:
             underlying = normalize_underlying(tick)
             if underlying is not None:
+                index_ticks += 1
                 try:
                     await self._scan_underlying(db, state, source, underlying, tick, now)
                 except Exception as exc:
@@ -208,7 +223,9 @@ class StrategyAutomationManager:
         await self._process_waiting_signals(db, source, ticks, now)
         state = await get_or_create_state(db)
         if state.enabled and state.status == "SCANNING":
-            state.status = "ACTIVE_PAPER_SCANNER"
+            state.status = (
+                "ACTIVE_PAPER_SCANNER" if index_ticks else "WAITING_FOR_INDEX_TICKS"
+            )
         state.last_scan_at = now
         await db.commit()
 
