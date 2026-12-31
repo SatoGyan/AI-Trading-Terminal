@@ -159,7 +159,7 @@ export function StrategyAutomationPanel() {
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Scheduler" value={status?.enabled ? "ARMED" : "DISABLED"} tone={status?.enabled ? "text-emerald-300" : "text-slate-400"} />
         <Metric label="Current status" value={status?.status ?? (loading ? "Loading..." : "UNKNOWN")} tone={status ? statusTone(status.status) : "text-slate-400"} />
-        <Metric label="Signals today" value={String(status?.signals_created ?? 0)} />
+        <Metric label="Signals recorded" value={String(status?.signals_created ?? 0)} />
         <Metric label="PAPER entries" value={String(status?.paper_trades_opened ?? 0)} tone="text-emerald-300" />
       </div>
 
