@@ -14,7 +14,7 @@ SHOONYA_TOKEN_URL = "https://api.shoonya.com/NorenWClientAPI/GenAcsTok"
 
 
 class ShoonyaAuthClient:
-    """Shoonya's interactive OAuth code exchange. Does not place orders."""
+    """Shoonya interactive OAuth code exchange. This client cannot place orders."""
 
     def __init__(
         self,
@@ -37,8 +37,13 @@ class ShoonyaAuthClient:
         self.secret_code = secret
         self.timeout_seconds = timeout_seconds
 
-    def build_login_url(self) -> str:
-        return f"{SHOONYA_AUTHORIZE_URL}?{urlencode({'client_id': self.client_id})}"
+    def build_login_url(self, state: str | None = None) -> str:
+        params = {"client_id": self.client_id}
+        if state is not None:
+            if not state.strip():
+                raise ValueError("OAuth state cannot be empty")
+            params["state"] = state
+        return f"{SHOONYA_AUTHORIZE_URL}?{urlencode(params)}"
 
     def create_checksum(self, auth_code: str) -> str:
         if not auth_code.strip():
@@ -80,10 +85,16 @@ class ShoonyaAuthClient:
             raise BrokerAuthenticationError("Shoonya token exchange failed") from exc
 
         if not isinstance(data, dict) or data.get("stat") != "Ok":
-            message = data.get("emsg", "Unknown broker authentication error") if isinstance(data, dict) else "Invalid response"
+            message = (
+                data.get("emsg", "Unknown broker authentication error")
+                if isinstance(data, dict)
+                else "Invalid response"
+            )
             raise BrokerAuthenticationError(f"Shoonya rejected authentication: {message}")
         if data.get("uid") != self.user_id:
-            raise BrokerAuthenticationError("Shoonya response user ID did not match configured account")
+            raise BrokerAuthenticationError(
+                "Shoonya response user ID did not match configured account"
+            )
         token = data.get("susertoken")
         if not isinstance(token, str) or not token:
             raise BrokerAuthenticationError("Shoonya response did not contain an access token")
