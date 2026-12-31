@@ -120,7 +120,7 @@ class MarketDataEngine:
         self._connection_state = "CONNECTING"
 
     def set_connection_state(self, state: str) -> None:
-        if state not in {"DISCONNECTED", "CONNECTING", "STREAMING", "STALE", "ERROR"}:
+        if state not in {"DISCONNECTED", "CONNECTING", "CONNECTED", "STREAMING", "STALE", "ERROR"}:
             raise ValueError("Invalid market data connection state")
         self._connection_state = state
 
