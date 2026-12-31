@@ -1,0 +1,95 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.brokers.base import BrokerName, BrokerSessionGrant
+from app.brokers.oauth_state import generate_oauth_state
+from app.brokers.session_service import (  # type: ignore[import-not-found]
+    consume_oauth_login_state,
+    create_oauth_login_state,
+    load_active_broker_token,
+    persist_broker_session,
+)
+from app.core.token_vault import TokenVault
+from app.db.models.broker_session import BrokerSession
+from app.db.models.oauth_login_state import OAuthLoginState
+from app.db.session import get_engine
+
+
+@pytest.fixture
+async def db_session():
+    factory = async_sessionmaker(get_engine(), expire_on_commit=False)
+    async with factory() as session:
+        yield session
+
+
+@pytest.mark.asyncio
+async def test_oauth_state_is_broker_scoped_and_one_time(db_session):
+    state = generate_oauth_state()
+    state_id = await create_oauth_login_state(db_session, "SHOONYA", state)
+
+    assert not await consume_oauth_login_state(db_session, "ZERODHA", state)
+    assert await consume_oauth_login_state(db_session, "SHOONYA", state)
+    assert not await consume_oauth_login_state(db_session, "SHOONYA", state)
+
+    await db_session.execute(
+        select(OAuthLoginState).where(OAuthLoginState.id == state_id)
+    )
+    row = await db_session.get(OAuthLoginState, state_id)
+    if row is not None:
+        await db_session.delete(row)
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_expired_oauth_state_cannot_be_consumed(db_session):
+    state = generate_oauth_state()
+    state_id = await create_oauth_login_state(db_session, "ZERODHA", state)
+    future = datetime.now(UTC) + timedelta(minutes=20)
+
+    assert not await consume_oauth_login_state(
+        db_session, "ZERODHA", state, now=future
+    )
+    row = await db_session.get(OAuthLoginState, state_id)
+    if row is not None:
+        await db_session.delete(row)
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_broker_session_token_is_encrypted_and_expires(db_session):
+    user_id = f"TEST-{uuid4()}"
+    vault = TokenVault(Fernet.generate_key().decode())
+    grant = BrokerSessionGrant(
+        broker=BrokerName.SHOONYA,
+        broker_user_id=user_id,
+        account_id=f"ACT-{user_id}",
+        access_token=SecretStr("test-access-token"),
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+    )
+    session_id = await persist_broker_session(db_session, grant, vault=vault)
+
+    row = await db_session.get(BrokerSession, session_id)
+    assert row is not None
+    assert row.encrypted_access_token != "test-access-token"
+    loaded = await load_active_broker_token(
+        db_session, "SHOONYA", user_id, vault=vault
+    )
+    assert loaded is not None
+    assert loaded.get_secret_value() == "test-access-token"
+
+    expired = await load_active_broker_token(
+        db_session,
+        "SHOONYA",
+        user_id,
+        vault=vault,
+        now=datetime.now(UTC) + timedelta(minutes=10),
+    )
+    assert expired is None
+    await db_session.delete(row)
+    await db_session.commit()
