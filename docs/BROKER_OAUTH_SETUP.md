@@ -25,6 +25,14 @@ Keep `TRADING_MODE=PAPER` and `LIVE_TRADING_ENABLED=false`.
 
 ## 2. Configure frontend server environment
 
+Before opening broker connection controls, configure the private dashboard gate:
+
+- `DASHBOARD_ACCESS_PASSWORD`: a strong, unique password for the single-user dashboard.
+- `APP_SESSION_SECRET`: a random secret with at least 32 characters. Keep it independent from broker credentials and the backend admin token.
+
+The login endpoint verifies the password server-side and issues an 8-hour HttpOnly, Secure-in-production, SameSite=Lax signed session cookie. Broker login and broker-status proxy routes require that session. Apply reverse-proxy or hosting-provider rate limits to `/api/auth/login`; do not expose the dashboard as an unauthenticated public service.
+
+
 Set these in the Next.js server environment:
 
 - `BACKEND_API_URL`: backend API base URL ending in `/api`, for example `https://api.example.com/api`.
