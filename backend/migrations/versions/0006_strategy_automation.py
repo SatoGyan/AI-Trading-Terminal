@@ -44,6 +44,7 @@ def upgrade() -> None:
         sa.Column("option_expiry", sa.Date(), nullable=False),
         sa.Column("option_strike", sa.Numeric(18, 4), nullable=False),
         sa.Column("option_lot_size", sa.Integer(), nullable=False),
+        sa.Column("option_tick_size", sa.Numeric(12, 6), nullable=False),
         sa.Column("status", sa.String(length=30), nullable=False, server_default="WAITING_OPTION_TICK"),
         sa.Column("option_entry_price", sa.Numeric(18, 4), nullable=True),
         sa.Column("option_stop_loss", sa.Numeric(18, 4), nullable=True),
