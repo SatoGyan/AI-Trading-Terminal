@@ -31,6 +31,6 @@ class MarketDataStatus(BaseModel):
 
 
 class MarketSnapshotResponse(BaseModel):
-    source: Literal["SIMULATED"]
+    source: Literal["SIMULATED", "NONE"]
     simulated: bool
     items: list[MarketTick]
