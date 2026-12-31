@@ -88,6 +88,19 @@ def parse_instrument_master(
     reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
     if not reader.fieldnames:
         raise ValueError("Instrument master header row is missing")
+    normalized_headers = {
+        "".join(character for character in field.lower() if character.isalnum())
+        for field in reader.fieldnames
+        if field
+    }
+    token_headers = {"instrumenttoken", "token", "tk"}
+    symbol_headers = {"tradingsymbol", "tsym", "symbol"}
+    if not normalized_headers.intersection(token_headers) or not normalized_headers.intersection(
+        symbol_headers
+    ):
+        raise ValueError(
+            "Instrument master header is missing required token/symbol columns"
+        )
 
     sync_timestamp = synced_at or datetime.now(UTC)
     instruments: dict[tuple[str, int], dict] = {}
