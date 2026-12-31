@@ -94,6 +94,20 @@ The adapters authenticate and reconnect automatically, restore subscriptions, me
 
 Never commit `.env` or `.env.local`. Never paste OTPs, API secrets or access tokens into chat.
 
+## 6. PAPER OMS and risk defaults
+
+The dashboard includes a persistent PAPER account and trade journal. Default local settings are:
+- Starting capital: ₹100,000
+- Risk per trade: 0.5% of equity, capped at ₹1,000
+- Maximum daily loss: ₹5,000
+- Maximum capital allocation per trade: 30%
+- Maximum 3 open positions and 4 paper entries per day
+- Maximum 5 lots per trade
+
+Adjust these in `backend/.env` before starting the API. The UI requires option-premium entry, stop and target values with `stop < entry < target`. Use the exact option symbol received from the live feed and the current lot size from the broker contract master. Auto SL/Target exits only happen when a matching option tick reaches the backend. A disconnected feed cannot protect a position; use Paper History and manual close for local testing.
+
+Paper positions are saved in PostgreSQL and survive application restarts. Paper order requests never call the broker order APIs.
+
 ## Current boundary
 
-The local simulator is synthetic and is not exchange data. A real live-feed test requires your broker API session, account permissions and correct instrument tokens. Strategy evaluation and risk calculations are deterministic code modules; automated market-wide scanning, persistent paper OMS, AI advisory and live order execution are not yet complete. Live order execution remains disabled.
+The local simulator is synthetic and is not exchange data. A real live-feed test requires your broker API session, account permissions and correct instrument tokens. Strategy evaluation and risk calculations are deterministic code modules; automated market-wide scanning and scheduled signal orchestration, OpenAI advisory and live order execution are not yet complete. Live order execution remains disabled.
