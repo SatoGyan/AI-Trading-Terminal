@@ -1,8 +1,14 @@
 import asyncio
+import logging
 from datetime import UTC, datetime
+
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.market_data.engine import market_data_engine
 from app.market_data.schemas import MarketTick
+from app.db.session import get_engine
+
+logger = logging.getLogger(__name__)
 
 
 class MarketFeedManager:
@@ -37,6 +43,17 @@ class MarketFeedManager:
 
     async def _on_tick(self, tick: MarketTick) -> None:
         market_data_engine.publish(tick)
+        try:
+            from app.trading.service import process_paper_tick
+
+            factory = async_sessionmaker(
+                get_engine(), expire_on_commit=False
+            )
+            async with factory() as db:
+                await process_paper_tick(db, tick)
+        except Exception:
+            # Market feed health must not be affected by a PAPER journal failure.
+            logger.exception("Paper trade tick processing failed: symbol=%s", tick.symbol)
 
     async def _on_state(self, state: str) -> None:
         market_data_engine.set_connection_state(state)
