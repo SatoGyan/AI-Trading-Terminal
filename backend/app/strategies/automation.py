@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import UTC, date, datetime, time
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
@@ -68,6 +68,13 @@ def _aware_utc(value: datetime) -> datetime:
 def _tick_is_fresh(tick: MarketTick, now: datetime) -> bool:
     age = (now - _aware_utc(tick.timestamp)).total_seconds()
     return -2 <= age <= FRESH_TICK_SECONDS and tick.last_price > 0
+
+
+def _round_to_tick(price: Decimal, tick_size: Decimal) -> Decimal:
+    if tick_size <= 0:
+        raise ValueError("Option tick size must be positive")
+    increments = (price / tick_size).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return increments * tick_size
 
 
 async def get_or_create_state(db) -> StrategyAutomationState:
@@ -270,6 +277,7 @@ class StrategyAutomationManager:
                 strike=float(item.strike or 0),
                 option_type=item.instrument_type,
                 lot_size=item.lot_size,
+                tick_size=float(item.tick_size),
             )
             for item in instruments
             if item.expiry is not None and item.strike is not None and item.strike > 0
@@ -314,6 +322,7 @@ class StrategyAutomationManager:
             option_expiry=option.expiry,
             option_strike=Decimal(str(option.strike)),
             option_lot_size=option.lot_size,
+            option_tick_size=Decimal(str(option.tick_size)),
             status="WAITING_OPTION_TICK",
         )
         db.add(record)
@@ -369,8 +378,9 @@ class StrategyAutomationManager:
                 continue
 
             entry = Decimal(str(option_tick.last_price))
-            stop = (entry * (Decimal("1") - stop_factor)).quantize(Decimal("0.0001"))
-            target = (entry * (Decimal("1") + target_factor)).quantize(Decimal("0.0001"))
+            tick_size = Decimal(str(signal.option_tick_size))
+            stop = _round_to_tick(entry * (Decimal("1") - stop_factor), tick_size)
+            target = _round_to_tick(entry * (Decimal("1") + target_factor), tick_size)
             if stop <= 0 or not stop < entry < target:
                 signal.status = "REJECTED"
                 signal.risk_reason = "INVALID_OPTION_PREMIUM_EXIT_LEVELS"
