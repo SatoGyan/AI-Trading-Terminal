@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import SecretStr
 
-from app.ai.schemas import AIAdvisoryRequest, AIAdvisoryResult
 from app.ai import service
+from app.ai.schemas import AIAdvisoryRequest, AIAdvisoryResult
 from app.market_data.schemas import MarketTick
 from app.strategies.schemas import StrategySignal
 
