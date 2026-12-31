@@ -39,7 +39,7 @@ def upgrade() -> None:
         sa.Column("underlying_target_price", sa.Numeric(18, 4), nullable=False),
         sa.Column("option_symbol", sa.String(length=100), nullable=False),
         sa.Column("option_feed_symbol", sa.String(length=100), nullable=False),
-        sa.Column("option_instrument_token", sa.Integer(), nullable=False),
+        sa.Column("option_instrument_token", sa.BigInteger(), nullable=False),
         sa.Column("option_exchange", sa.String(length=10), nullable=False),
         sa.Column("option_expiry", sa.Date(), nullable=False),
         sa.Column("option_strike", sa.Numeric(18, 4), nullable=False),
