@@ -65,7 +65,11 @@ class MarketDataEngine:
         self._latest: dict[str, MarketTick] = {}
         self._task: asyncio.Task[None] | None = None
         self._last_tick_at: datetime | None = None
-        self._provider = "Local deterministic simulator" if normalized_mode == "SIMULATED" else "Disabled"
+        self._provider = (
+            "Local deterministic simulator"
+            if normalized_mode == "SIMULATED"
+            else "Disabled"
+        )
         self._connection_state = "DISCONNECTED"
         self._volume = {item["symbol"]: 0 for item in self._DEMO_INSTRUMENTS}
 
