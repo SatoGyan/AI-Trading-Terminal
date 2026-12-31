@@ -86,7 +86,7 @@ class ShoonyaTickParser:
 
 
 class ShoonyaMarketFeed:
-    """One multiplexed Shoonya WebSocket with safe handshake and reconnects."""
+    """One multiplexed Shoonya WebSocket with safe handshake and dynamic subscriptions."""
 
     def __init__(
         self,
@@ -112,6 +112,7 @@ class ShoonyaMarketFeed:
         on_tick: TickHandler,
         stop_event: asyncio.Event,
         on_state: StateHandler,
+        subscription_updates: asyncio.Queue[list[str]] | None = None,
     ) -> None:
         if not subscriptions:
             raise ValueError("At least one EXCHANGE|TOKEN subscription is required")
@@ -121,7 +122,9 @@ class ShoonyaMarketFeed:
 
         while not stop_event.is_set():
             try:
-                await self._run_connection(subscriptions, on_tick, stop_event, on_state)
+                await self._run_connection(
+                    subscriptions, on_tick, stop_event, on_state, subscription_updates
+                )
                 if not stop_event.is_set():
                     await on_state("CONNECTING")
                     try:
@@ -147,6 +150,7 @@ class ShoonyaMarketFeed:
         on_tick: TickHandler,
         stop_event: asyncio.Event,
         on_state: StateHandler,
+        subscription_updates: asyncio.Queue[list[str]] | None,
     ) -> None:
         parser = ShoonyaTickParser()
         async with connect(
@@ -178,16 +182,32 @@ class ShoonyaMarketFeed:
             if not isinstance(ack, dict) or ack.get("t") != "ak" or ack.get("s") != "Ok":
                 raise RuntimeError("Shoonya WebSocket authentication was rejected")
 
+            subscribed = set(subscriptions)
             await socket.send(
-                json.dumps(
-                    {"t": "t", "k": "#".join(subscriptions)},
-                    separators=(",", ":"),
-                )
+                json.dumps({"t": "t", "k": "#".join(sorted(subscribed))},
+                           separators=(",", ":"))
             )
             await on_state("CONNECTED")
             while not stop_event.is_set():
+                if subscription_updates is not None:
+                    additions: set[str] = set()
+                    while True:
+                        try:
+                            update = subscription_updates.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                        additions.update(update)
+                        subscription_updates.task_done()
+                    new_items = sorted(item for item in additions if item not in subscribed)
+                    if new_items:
+                        await socket.send(
+                            json.dumps({"t": "t", "k": "#".join(new_items)},
+                                       separators=(",", ":"))
+                        )
+                        subscribed.update(new_items)
+
                 try:
-                    raw_message = await asyncio.wait_for(socket.recv(), timeout=1.0)
+                    raw_message = await asyncio.wait_for(socket.recv(), timeout=0.5)
                 except TimeoutError:
                     continue
                 tick = parser.parse(raw_message)
