@@ -46,7 +46,8 @@ class Instrument(Base):
     segment: Mapped[str] = mapped_column(String(30), nullable=False)
     token: Mapped[int] = mapped_column(BigInteger, nullable=False)
     trading_symbol: Mapped[str] = mapped_column(String(100), nullable=False)
-    underlying: Mapped[str] = mapped_column(String(40), nullable=False)
+    # Provider master "name" fields can contain long company/underlying labels.
+    underlying: Mapped[str] = mapped_column(String(255), nullable=False)
     instrument_type: Mapped[str] = mapped_column(String(20), nullable=False)
     expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
     strike: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
