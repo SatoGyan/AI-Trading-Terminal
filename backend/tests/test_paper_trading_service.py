@@ -134,3 +134,34 @@ async def test_paper_trade_risk_rejects_when_daily_trade_limit_reached(db_sessio
         settings.paper_max_trades_per_day = original
         await db_session.execute(delete(PaperTrade).where(PaperTrade.signal_key == key))
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_paper_trade_ignores_same_symbol_tick_from_other_provider(db_session):
+    key = f"test-{uuid4()}"
+    symbol = f"TEST:{uuid4().hex[:12]}"
+    accepted, _, trade = await open_paper_trade(db_session, _payload(key, symbol))
+    assert accepted and trade is not None
+
+    wrong_source_tick = MarketTick(
+        symbol=symbol,
+        display_name=symbol,
+        last_price=Decimal("130"),
+        open_price=Decimal("100"),
+        high_price=Decimal("130"),
+        low_price=Decimal("100"),
+        previous_close=Decimal("99"),
+        change=Decimal("31"),
+        change_percent=Decimal("31.31"),
+        volume=1000,
+        timestamp=datetime.now(UTC),
+        source="SHOONYA",
+    )
+    processed = await process_paper_tick(db_session, wrong_source_tick)
+    assert processed == 0
+
+    open_trades = await list_paper_trades(db_session, status="OPEN")
+    persisted = next(item for item in open_trades if item.id == trade.id)
+    assert persisted.current_price == Decimal("100")
+    await db_session.execute(delete(PaperTrade).where(PaperTrade.signal_key == key))
+    await db_session.commit()
