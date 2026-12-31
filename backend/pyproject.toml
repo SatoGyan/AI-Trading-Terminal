@@ -13,6 +13,8 @@ dependencies = [
   "pydantic>=2.9,<3",
   "pydantic-settings>=2.5,<3",
   "python-dotenv>=1,<2",
+  # Windows does not ship an IANA timezone database for zoneinfo by default.
+  "tzdata>=2024.1",
   "sqlalchemy[asyncio]>=2.0.35,<3",
   "asyncpg>=0.29,<1",
   "alembic>=1.13,<2",
