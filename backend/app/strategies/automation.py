@@ -16,7 +16,6 @@ from app.db.session import get_engine
 from app.market_data.engine import market_data_engine
 from app.market_data.manager import market_feed_manager
 from app.market_data.schemas import MarketTick
-from app.risk.schemas import RiskDecision
 from app.strategies.open_equals_low_high import OpenEqualsLowHighStrategy
 from app.strategies.schemas import OptionContract, UnderlyingSnapshot
 from app.trading.schemas import PaperTradeOpenRequest
