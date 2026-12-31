@@ -42,6 +42,7 @@ class MarketDataEngine:
         self._task: asyncio.Task[None] | None = None
         self._last_tick_at: datetime | None = None
         self._provider = "Local deterministic simulator" if normalized_mode == "SIMULATED" else "Disabled"
+        self._connection_state = "DISCONNECTED"
         self._volume = {item["symbol"]: 0 for item in self._DEMO_INSTRUMENTS}
 
     async def start(self) -> None:
@@ -98,7 +99,6 @@ class MarketDataEngine:
             await asyncio.sleep(self.tick_interval_seconds)
 
     def publish(self, tick: MarketTick) -> None:
-        """Publish a normalized provider tick to the common cache."""
         self._latest[tick.symbol] = tick
         self._last_tick_at = tick.timestamp
         if tick.source == "SIMULATED":
@@ -107,6 +107,7 @@ class MarketDataEngine:
         else:
             self.mode = "LIVE"
             self._provider = tick.source
+        self._connection_state = "STREAMING"
 
     def prepare_live_feed(self, provider: str) -> None:
         normalized = provider.strip().upper()
@@ -116,22 +117,37 @@ class MarketDataEngine:
         self._last_tick_at = None
         self._provider = normalized
         self.mode = "LIVE"
+        self._connection_state = "CONNECTING"
+
+    def set_connection_state(self, state: str) -> None:
+        if state not in {"DISCONNECTED", "CONNECTING", "STREAMING", "STALE", "ERROR"}:
+            raise ValueError("Invalid market data connection state")
+        self._connection_state = state
 
     def disable(self) -> None:
         self._latest.clear()
         self._last_tick_at = None
         self.mode = "OFF"
         self._provider = "Disabled"
+        self._connection_state = "DISCONNECTED"
 
     def status(self) -> MarketDataStatus:
-        simulated = self.mode == "SIMULATED"
+        now = datetime.now(UTC)
+        state = self._connection_state
+        if (
+            self.mode == "LIVE"
+            and self._last_tick_at is not None
+            and (now - self._last_tick_at).total_seconds() > 15
+        ):
+            state = "STALE"
         return MarketDataStatus(
             mode=self.mode,
-            ready=bool(self._latest),
-            simulated=simulated,
+            ready=bool(self._latest) and state == "STREAMING",
+            simulated=self.mode == "SIMULATED",
             provider=self._provider,
             instrument_count=len(self._latest),
             last_tick_at=self._last_tick_at,
+            connection_state=state,
         )
 
     def snapshot(self) -> MarketSnapshotResponse:
