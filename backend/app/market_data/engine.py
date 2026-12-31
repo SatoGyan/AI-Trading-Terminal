@@ -7,7 +7,7 @@ from app.market_data.schemas import MarketDataStatus, MarketSnapshotResponse, Ma
 
 
 class MarketDataEngine:
-    """Common in-process market-data hub with an explicitly synthetic local feed."""
+    """Common in-memory market data hub used by demo and broker feed adapters."""
 
     _DEMO_INSTRUMENTS = (
         {
@@ -41,10 +41,11 @@ class MarketDataEngine:
         self._latest: dict[str, MarketTick] = {}
         self._task: asyncio.Task[None] | None = None
         self._last_tick_at: datetime | None = None
+        self._provider = "Local deterministic simulator" if normalized_mode == "SIMULATED" else "Disabled"
         self._volume = {item["symbol"]: 0 for item in self._DEMO_INSTRUMENTS}
 
     async def start(self) -> None:
-        if self.mode == "OFF" or (self._task and not self._task.done()):
+        if self.mode != "SIMULATED" or (self._task and not self._task.done()):
             return
         self._task = asyncio.create_task(self._run(), name="market-data-simulator")
 
@@ -76,43 +77,72 @@ class MarketDataEngine:
                 )
                 self._volume[symbol] += self._random.randint(1, 250)
                 change = last_price - instrument["previous_close"]
-                tick = MarketTick(
-                    symbol=symbol,
-                    display_name=instrument["display_name"],
-                    last_price=round(last_price, 2),
-                    open_price=round(open_price, 2),
-                    high_price=round(high_price, 2),
-                    low_price=round(low_price, 2),
-                    previous_close=instrument["previous_close"],
-                    change=round(change, 2),
-                    change_percent=round(
-                        (change / instrument["previous_close"]) * 100, 2
-                    ),
-                    volume=self._volume[symbol],
-                    timestamp=now,
-                    source="SIMULATED",
+                self.publish(
+                    MarketTick(
+                        symbol=symbol,
+                        display_name=instrument["display_name"],
+                        last_price=round(last_price, 2),
+                        open_price=round(open_price, 2),
+                        high_price=round(high_price, 2),
+                        low_price=round(low_price, 2),
+                        previous_close=instrument["previous_close"],
+                        change=round(change, 2),
+                        change_percent=round(
+                            (change / instrument["previous_close"]) * 100, 2
+                        ),
+                        volume=self._volume[symbol],
+                        timestamp=now,
+                        source="SIMULATED",
+                    )
                 )
-                self._latest[symbol] = tick
-                self._last_tick_at = now
             await asyncio.sleep(self.tick_interval_seconds)
 
+    def publish(self, tick: MarketTick) -> None:
+        """Publish a normalized provider tick to the common cache."""
+        self._latest[tick.symbol] = tick
+        self._last_tick_at = tick.timestamp
+        if tick.source == "SIMULATED":
+            self.mode = "SIMULATED"
+            self._provider = "Local deterministic simulator"
+        else:
+            self.mode = "LIVE"
+            self._provider = tick.source
+
+    def prepare_live_feed(self, provider: str) -> None:
+        normalized = provider.strip().upper()
+        if normalized not in {"SHOONYA", "ZERODHA"}:
+            raise ValueError("Unsupported live market data provider")
+        self._latest.clear()
+        self._last_tick_at = None
+        self._provider = normalized
+        self.mode = "LIVE"
+
+    def disable(self) -> None:
+        self._latest.clear()
+        self._last_tick_at = None
+        self.mode = "OFF"
+        self._provider = "Disabled"
+
     def status(self) -> MarketDataStatus:
-        ready = self.mode == "SIMULATED" and bool(self._latest)
+        simulated = self.mode == "SIMULATED"
         return MarketDataStatus(
             mode=self.mode,
-            ready=ready,
-            simulated=self.mode == "SIMULATED",
-            provider="Local deterministic simulator" if self.mode == "SIMULATED" else "Disabled",
+            ready=bool(self._latest),
+            simulated=simulated,
+            provider=self._provider,
             instrument_count=len(self._latest),
             last_tick_at=self._last_tick_at,
         )
 
     def snapshot(self) -> MarketSnapshotResponse:
-        simulated = self.mode == "SIMULATED"
+        items = list(self._latest.values())
+        source = items[0].source if items else (
+            "SIMULATED" if self.mode == "SIMULATED" else "NONE"
+        )
         return MarketSnapshotResponse(
-            source="SIMULATED" if simulated else "NONE",
-            simulated=simulated,
-            items=list(self._latest.values()),
+            source=source,
+            simulated=bool(items) and all(item.source == "SIMULATED" for item in items),
+            items=items,
         )
 
 
