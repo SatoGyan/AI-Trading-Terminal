@@ -40,6 +40,19 @@ type Trade = {
   created_at: string;
 };
 
+type Instrument = {
+  source: "SHOONYA" | "ZERODHA";
+  exchange: string;
+  token: number;
+  trading_symbol: string;
+  underlying: string;
+  instrument_type: string;
+  expiry: string | null;
+  strike: string | null;
+  lot_size: number;
+  tick_size: string;
+};
+
 type Decision = {
   approved: boolean;
   reason: string;
@@ -81,6 +94,10 @@ export function PaperTradingPanel() {
   const [lotSize, setLotSize] = useState("1");
   const [instrumentToken, setInstrumentToken] = useState("");
   const [confidence, setConfidence] = useState("0.5");
+  const [instruments, setInstruments] = useState<Instrument[]>([]);
+  const [instrumentSearch, setInstrumentSearch] = useState("");
+  const [instrumentLoading, setInstrumentLoading] = useState(false);
+  const [instrumentMessage, setInstrumentMessage] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -109,6 +126,82 @@ export function PaperTradingPanel() {
     const timer = window.setInterval(() => void refresh(), 3000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  const loadInstruments = useCallback(async () => {
+    if (source === "SIMULATED") {
+      setInstruments([]);
+      setInstrumentMessage(null);
+      return;
+    }
+    setInstrumentLoading(true);
+    try {
+      const params = new URLSearchParams({
+        source,
+        underlying,
+        instrument_type: side === "BUY_CE" ? "CE" : "PE",
+        exchange: "NFO",
+        limit: "250",
+      });
+      if (instrumentSearch.trim()) params.set("query", instrumentSearch.trim());
+      const response = await fetch(`/api/instruments/search?${params.toString()}`, {
+        cache: "no-store",
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail ?? "Could not search instrument master");
+      setInstruments((body.items ?? []) as Instrument[]);
+      setInstrumentMessage(
+        body.items?.length
+          ? `${body.total} matching contracts in the synced master.`
+          : "No matching contracts. Sync the broker instrument master first.",
+      );
+    } catch (err) {
+      setInstruments([]);
+      setInstrumentMessage(err instanceof Error ? err.message : "Instrument search failed");
+    } finally {
+      setInstrumentLoading(false);
+    }
+  }, [source, underlying, side, instrumentSearch]);
+
+  useEffect(() => {
+    void loadInstruments();
+  }, [loadInstruments]);
+
+  async function syncInstrumentMaster() {
+    if (source === "SIMULATED") return;
+    setWorking(true);
+    setError(null);
+    setInstrumentMessage(null);
+    try {
+      const response = await fetch(`/api/instruments/sync/${source.toLowerCase()}`, {
+        method: "POST",
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail ?? "Instrument master sync failed");
+      setInstrumentMessage(
+        `Synced ${body.instrument_count} ${source} instruments across ${body.exchange_count} exchanges.`,
+      );
+      await loadInstruments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Instrument master sync failed");
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  function selectInstrument(token: string) {
+    const selected = instruments.find((item) => String(item.token) === token);
+    if (!selected) return;
+    setSymbol(
+      selected.source === "SHOONYA"
+        ? `${selected.exchange}:${selected.token}`
+        : selected.trading_symbol,
+    );
+    setInstrumentToken(String(selected.token));
+    setLotSize(String(selected.lot_size));
+    setInstrumentMessage(
+      `Selected ${selected.trading_symbol}; lot size ${selected.lot_size}. Add its token mapping to Market Overview before opening a paper position.`,
+    );
+  }
 
   async function openTrade(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -229,6 +322,38 @@ export function PaperTradingPanel() {
                 <option value="NIFTY">NIFTY</option><option value="BANKNIFTY">BANKNIFTY</option>
               </select>
             </Field>
+            <Field label="Instrument master contract">
+              <select
+                value={instrumentToken}
+                onChange={(event) => selectInstrument(event.target.value)}
+                disabled={source === "SIMULATED" || instrumentLoading || instruments.length === 0}
+                className="field"
+              >
+                <option value="">
+                  {source === "SIMULATED"
+                    ? "Manual demo symbol"
+                    : instrumentLoading
+                      ? "Loading contracts..."
+                      : instruments.length
+                        ? "Select synced option contract"
+                        : "No contracts — sync master"}
+                </option>
+                {instruments.map((item) => (
+                  <option key={`${item.exchange}:${item.token}`} value={String(item.token)}>
+                    {item.trading_symbol} · {item.expiry ?? "—"} · {item.lot_size} lot
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Search trading symbol">
+              <input
+                value={instrumentSearch}
+                onChange={(event) => setInstrumentSearch(event.target.value)}
+                disabled={source === "SIMULATED"}
+                className="field"
+                placeholder="NIFTY27JAN..."
+              />
+            </Field>
             <Field label="Option symbol (must match feed)">
               <input value={symbol} onChange={(e) => setSymbol(e.target.value)} required maxLength={100} placeholder="Example: NFO:123456" className="field" />
             </Field>
@@ -256,6 +381,32 @@ export function PaperTradingPanel() {
               <input type="number" min="0" max="1" step="0.05" value={confidence} onChange={(e) => setConfidence(e.target.value)} required className="field" />
             </Field>
           </div>
+          {source !== "SIMULATED" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void syncInstrumentMaster()}
+                disabled={working || instrumentLoading}
+                className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-medium text-cyan-200 disabled:opacity-50"
+              >
+                {working ? "Syncing..." : "Sync Instrument Master"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void loadInstruments()}
+                disabled={instrumentLoading}
+                className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-50"
+              >
+                Refresh Contracts
+              </button>
+              <span className="muted text-[11px]">
+                {instrumentMessage ?? "Master not loaded"}
+              </span>
+            </div>
+          )}
+          {instrumentMessage && source === "SIMULATED" && (
+            <p className="muted mt-2 text-[11px]">{instrumentMessage}</p>
+          )}
           <p className="muted mt-3 text-[11px]">SL/Target here are option-premium prices, not underlying index levels. Enter the exact live feed symbol (Shoonya is normalized as EXCHANGE:TOKEN). Lot size must come from the current contract master.</p>
           <button disabled={working} className="mt-4 w-full rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-semibold text-slate-950 disabled:opacity-50">
             {working ? "Processing..." : "Open PAPER Trade"}
