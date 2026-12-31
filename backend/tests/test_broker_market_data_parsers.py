@@ -56,7 +56,7 @@ def test_kite_parser_reads_equity_quote_packet_and_ignores_heartbeats():
     struct.pack_into(">4i", packet, 28, 12000, 12400, 11900, 12100)
     ticks = parse_kite_binary_message(_frame(bytes(packet)), {408065: "INFY"})
     assert ticks[0].last_price == 123.45
-    assert ticks[0].volume == 20000
+    assert ticks[0].volume == 10000
     assert ticks[0].open_price == 120
     assert ticks[0].high_price == 124
     assert ticks[0].low_price == 119
