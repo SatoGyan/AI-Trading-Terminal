@@ -64,8 +64,10 @@ def test_risk_engine_rejects_daily_loss_and_trade_count_limits():
         stop_price=90,
         lot_size=10,
     )
-    assert engine.evaluate(RiskRequest(**request, realized_daily_pnl=-1000)).reason == "MAX_DAILY_LOSS_REACHED"
-    assert engine.evaluate(RiskRequest(**request, trades_taken_today=2)).reason == "MAX_TRADES_PER_DAY_REACHED"
+    daily_loss = engine.evaluate(RiskRequest(**request, realized_daily_pnl=-1000))
+    trade_limit = engine.evaluate(RiskRequest(**request, trades_taken_today=2))
+    assert daily_loss.reason == "MAX_DAILY_LOSS_REACHED"
+    assert trade_limit.reason == "MAX_TRADES_PER_DAY_REACHED"
 
 
 def test_ai_confidence_changes_size_only_within_hard_caps():
