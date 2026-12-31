@@ -87,8 +87,6 @@ class OpenEqualsLowHighStrategy:
         option = self._select_option(
             snapshot.symbol, snapshot.last_price, option_type, contracts or [], session_date
         )
-        if option is None:
-            return None
         self._emitted.add(key)
         return StrategySignal(
             strategy_id=self.strategy_id,
