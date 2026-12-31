@@ -10,6 +10,7 @@ from app.market_data.schemas import MarketTick
 
 SHOONYA_WS_URL = "wss://api.shoonya.com/NorenWSAPI/"
 TickHandler = Callable[[MarketTick], Awaitable[None]]
+StateHandler = Callable[[str], Awaitable[None]]
 
 
 def _number(payload: dict[str, Any], key: str, default: float = 0.0) -> float:
@@ -110,23 +111,30 @@ class ShoonyaMarketFeed:
         subscriptions: list[str],
         on_tick: TickHandler,
         stop_event: asyncio.Event,
+        on_state: StateHandler,
     ) -> None:
         if not subscriptions:
             raise ValueError("At least one EXCHANGE|TOKEN subscription is required")
         if any("|" not in item for item in subscriptions):
             raise ValueError("Shoonya subscriptions must use EXCHANGE|TOKEN")
-        parser = ShoonyaTickParser()
         backoff = self.reconnect_min_seconds
 
         while not stop_event.is_set():
             try:
-                await self._run_connection(subscriptions, on_tick, stop_event, parser)
-                backoff = self.reconnect_min_seconds
+                await self._run_connection(subscriptions, on_tick, stop_event, on_state)
+                if not stop_event.is_set():
+                    await on_state("CONNECTING")
+                    try:
+                        await asyncio.wait_for(stop_event.wait(), timeout=backoff)
+                    except TimeoutError:
+                        pass
+                    backoff = min(backoff * 2, self.reconnect_max_seconds)
             except asyncio.CancelledError:
                 raise
             except Exception:
                 if stop_event.is_set():
                     break
+                await on_state("CONNECTING")
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=backoff)
                 except TimeoutError:
@@ -138,8 +146,9 @@ class ShoonyaMarketFeed:
         subscriptions: list[str],
         on_tick: TickHandler,
         stop_event: asyncio.Event,
-        parser: ShoonyaTickParser,
+        on_state: StateHandler,
     ) -> None:
+        parser = ShoonyaTickParser()
         async with connect(
             SHOONYA_WS_URL,
             ping_interval=20,
@@ -175,6 +184,7 @@ class ShoonyaMarketFeed:
                     separators=(",", ":"),
                 )
             )
+            await on_state("CONNECTED")
             while not stop_event.is_set():
                 try:
                     raw_message = await asyncio.wait_for(socket.recv(), timeout=1.0)
