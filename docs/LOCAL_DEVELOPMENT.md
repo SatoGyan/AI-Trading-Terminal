@@ -82,12 +82,18 @@ npm run dev
 
 Open `http://localhost:3000`, sign in with the dashboard password you configured, and check the Market Overview. The feed label must say `SIMULATED / DEMO`.
 
-## 5. Optional broker OAuth
+## 5. Optional broker OAuth and live market data
 
-Broker login is optional for local UI and market simulator checks. To test OAuth, also configure broker API credentials, matching backend/frontend admin tokens and the Fernet key. Use the exact local callback URLs documented in [BROKER_OAUTH_SETUP.md](BROKER_OAUTH_SETUP.md), only after confirming the broker portal permits localhost redirects.
+Broker login is optional for local UI and simulator checks. To test OAuth, configure broker API credentials, matching backend/frontend admin tokens and the Fernet key. Register the exact callback URLs documented in [BROKER_OAUTH_SETUP.md](BROKER_OAUTH_SETUP.md).
+
+After OAuth succeeds, the Market Overview panel can start a Shoonya or Kite WebSocket feed. You must supply valid current instrument identifiers from the broker instrument master:
+- Shoonya: `EXCHANGE|TOKEN`, such as `NSE|<token>`.
+- Kite: `instrument_token:SYMBOL`, such as `<token>:NIFTY 50`.
+
+The adapters authenticate and reconnect automatically, restore subscriptions, merge Shoonya incremental updates and parse Kite binary quote packets. The UI shows CONNECTED before the first tick, STREAMING when ticks arrive, and STALE after 15 seconds without a tick. Market data is not order execution.
 
 Never commit `.env` or `.env.local`. Never paste OTPs, API secrets or access tokens into chat.
 
 ## Current boundary
 
-The local simulator is not live exchange data. Successful OAuth only confirms token exchange and encrypted persistence. This code version does not subscribe to Shoonya/Kite live feeds, generate real trading recommendations or submit orders. Live trading remains disabled.
+The local simulator is synthetic and is not exchange data. A real live-feed test requires your broker API session, account permissions and correct instrument tokens. Strategy evaluation and risk calculations are deterministic code modules; automated market-wide scanning, persistent paper OMS, AI advisory and live order execution are not yet complete. Live order execution remains disabled.
