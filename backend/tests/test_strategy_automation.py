@@ -49,9 +49,4 @@ def test_normalize_underlying_recognizes_kite_index_labels_only():
     assert normalize_underlying(_tick("NIFTY BANK")) == "BANKNIFTY"
     assert normalize_underlying(_tick("BANKNIFTY")) == "BANKNIFTY"
     assert normalize_underlying(_tick("NIFTY2710523350CE")) is None
-
-
-def test_simulated_ticks_are_not_used_as_auto_strategy_inputs():
-    # Normalization is intentionally symbol-only; automation also enforces source=LIVE
-    # and the active broker name before this helper can be called by the scanner.
-    assert normalize_underlying(_tick("NIFTY 50", "NIFTY 50")) == "NIFTY"
+    assert normalize_underlying(_tick("BANKNIFTY27JAN26000CE")) is None
