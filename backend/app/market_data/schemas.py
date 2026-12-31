@@ -18,11 +18,11 @@ class MarketTick(BaseModel):
     change_percent: float
     volume: int
     timestamp: datetime
-    source: Literal["SIMULATED"]
+    source: Literal["SIMULATED", "SHOONYA", "ZERODHA"]
 
 
 class MarketDataStatus(BaseModel):
-    mode: Literal["OFF", "SIMULATED"]
+    mode: Literal["OFF", "SIMULATED", "LIVE"]
     ready: bool
     simulated: bool
     provider: str
@@ -31,6 +31,6 @@ class MarketDataStatus(BaseModel):
 
 
 class MarketSnapshotResponse(BaseModel):
-    source: Literal["SIMULATED", "NONE"]
+    source: Literal["SIMULATED", "SHOONYA", "ZERODHA", "NONE"]
     simulated: bool
     items: list[MarketTick]
