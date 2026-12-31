@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +17,7 @@ async def liveness() -> dict[str, str]:
 
 @router.get("/system/status")
 async def readiness(
-    db: AsyncSession = Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     settings = get_settings()
     checks = {"database": "unknown", "redis": "unknown"}
