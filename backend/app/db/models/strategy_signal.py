@@ -61,6 +61,7 @@ class StrategySignalRecord(Base):
     option_expiry: Mapped[date] = mapped_column(Date, nullable=False)
     option_strike: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     option_lot_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    option_tick_size: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False)
     status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="WAITING_OPTION_TICK",
         server_default="WAITING_OPTION_TICK",
