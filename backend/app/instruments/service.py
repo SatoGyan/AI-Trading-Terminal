@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 import zipfile
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -9,7 +10,6 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
 from app.db.models.instrument import Instrument
 
 SHOONYA_MASTER_URLS = {
@@ -96,9 +96,13 @@ def parse_instrument_master(
         exchange = _value(row, "exchange", "exch", default=fallback_exchange or "").upper()
         token_text = _value(row, "instrumenttoken", "token", "tk")
         symbol = _value(row, "tradingsymbol", "trading_symbol", "tsym", "symbol")
-        underlying = _value(
-            row, "name", "cname", "underlying", "symbol", default=symbol
-        ).upper()
+        underlying = _value(row, "name", "cname", "underlying", "symbol").upper()
+        if not underlying:
+            match = re.match(
+                r"^(BANKNIFTY|MIDCPNIFTY|FINNIFTY|NIFTY|SENSEX|BANKEX)",
+                symbol.upper(),
+            )
+            underlying = match.group(1) if match else symbol.upper()
         raw_type = _value(
             row, "instrumenttype", "instrument", "instname", "type"
         ).upper()
