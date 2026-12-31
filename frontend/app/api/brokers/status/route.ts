@@ -1,6 +1,13 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function GET() {
+import { hasValidDashboardSession, SESSION_COOKIE_NAME } from "@/lib/server-auth";
+
+export async function GET(request: NextRequest) {
+  const session = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!hasValidDashboardSession(session)) {
+    return NextResponse.json({ detail: "Dashboard login required" }, { status: 401 });
+  }
+
   const base = process.env.BACKEND_API_URL?.replace(/\/$/, "");
   const token = process.env.BACKEND_ADMIN_TOKEN;
   if (!base || !token) {
