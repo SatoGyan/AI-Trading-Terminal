@@ -27,7 +27,7 @@ async def create_ai_advisory(payload: AIAdvisoryRequest) -> AIAdvisoryResponse:
             detail="AI advisory did not return a valid structured response",
         ) from exc
     except Exception as exc:
-        logger.exception("AI advisory request failed")
+        logger.error("AI advisory provider call failed: %s", type(exc).__name__)
         raise HTTPException(
             status_code=502,
             detail="AI advisory provider is unavailable",
