@@ -8,6 +8,7 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.db.session import dispose_engine
 from app.market_data.engine import market_data_engine
+from app.market_data.manager import market_feed_manager
 
 settings = get_settings()
 configure_logging()
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await market_feed_manager.stop()
         await market_data_engine.stop()
         await dispose_engine()
 
