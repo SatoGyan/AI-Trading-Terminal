@@ -19,7 +19,10 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Kolkata"
     log_level: str = "INFO"
 
-    database_url: str = "postgresql+asyncpg://ai_trading:local_dev_only_change_me@localhost:5432/ai_trading_terminal"
+    database_url: str = (
+        "postgresql+asyncpg://ai_trading:local_dev_only_change_me"
+        "@localhost:5432/ai_trading_terminal"
+    )
     redis_url: str = "redis://localhost:6379/0"
 
     trading_mode: Literal["PAPER", "LIVE"] = "PAPER"
@@ -54,9 +57,17 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def enforce_safe_trading_defaults(self):
         if self.trading_mode != "PAPER" or self.live_trading_enabled:
-            raise ValueError("Live trading is unavailable in Phase 1; use PAPER with LIVE_TRADING_ENABLED=false")
-        if self.default_execution_broker != "NONE" and self.default_execution_broker not in self.allowed_brokers:
-            raise ValueError("DEFAULT_EXECUTION_BROKER must be included in ALLOWED_BROKERS")
+            raise ValueError(
+                "Live trading is unavailable in Phase 1; use PAPER with "
+                "LIVE_TRADING_ENABLED=false"
+            )
+        if (
+            self.default_execution_broker != "NONE"
+            and self.default_execution_broker not in self.allowed_brokers
+        ):
+            raise ValueError(
+                "DEFAULT_EXECUTION_BROKER must be included in ALLOWED_BROKERS"
+            )
         return self
 
 
