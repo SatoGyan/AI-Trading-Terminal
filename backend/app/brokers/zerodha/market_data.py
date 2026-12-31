@@ -12,6 +12,7 @@ from app.market_data.schemas import MarketTick
 
 ZERODHA_WS_URL = "wss://ws.kite.trade"
 TickHandler = Callable[[MarketTick], Awaitable[None]]
+StateHandler = Callable[[str], Awaitable[None]]
 
 
 def _int32(packet: bytes, offset: int) -> int:
@@ -126,6 +127,7 @@ class ZerodhaMarketFeed:
         token_symbols: dict[int, str],
         on_tick: TickHandler,
         stop_event: asyncio.Event,
+        on_state: StateHandler,
     ) -> None:
         if not token_symbols:
             raise ValueError("At least one Kite instrument token is required")
@@ -147,6 +149,7 @@ class ZerodhaMarketFeed:
                 ) as socket:
                     await socket.send(json.dumps({"a": "subscribe", "v": tokens}))
                     await socket.send(json.dumps({"a": "mode", "v": ["full", tokens]}))
+                    await on_state("CONNECTED")
                     backoff = self.reconnect_min_seconds
                     while not stop_event.is_set():
                         try:
@@ -168,6 +171,7 @@ class ZerodhaMarketFeed:
             except Exception:
                 if stop_event.is_set():
                     break
+                await on_state("CONNECTING")
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=backoff)
                 except TimeoutError:
