@@ -13,8 +13,9 @@ class MarketFeedManager:
         self._stop_event: asyncio.Event | None = None
         self._broker: str | None = None
         self._symbols: list[str] = []
+        self._lock = asyncio.Lock()
 
-    async def stop(self) -> None:
+    async def _stop_locked(self) -> None:
         if self._stop_event is not None:
             self._stop_event.set()
         if self._task is not None:
@@ -27,10 +28,18 @@ class MarketFeedManager:
         self._stop_event = None
         self._broker = None
         self._symbols = []
+        await market_data_engine.stop()
         market_data_engine.disable()
+
+    async def stop(self) -> None:
+        async with self._lock:
+            await self._stop_locked()
 
     async def _on_tick(self, tick: MarketTick) -> None:
         market_data_engine.publish(tick)
+
+    async def _on_state(self, state: str) -> None:
+        market_data_engine.set_connection_state(state)
 
     def _on_task_done(self, task: asyncio.Task[None]) -> None:
         if task.cancelled():
@@ -48,18 +57,18 @@ class MarketFeedManager:
     ) -> None:
         from app.brokers.shoonya.market_data import ShoonyaMarketFeed
 
-        await self.stop()
-        await market_data_engine.stop()
-        market_data_engine.prepare_live_feed("SHOONYA")
-        self._broker = "SHOONYA"
-        self._symbols = subscriptions
-        self._stop_event = asyncio.Event()
-        feed = ShoonyaMarketFeed(user_id, account_id, access_token)
-        self._task = asyncio.create_task(
-            feed.run(subscriptions, self._on_tick, self._stop_event),
-            name="shoonya-market-feed",
-        )
-        self._task.add_done_callback(self._on_task_done)
+        async with self._lock:
+            await self._stop_locked()
+            market_data_engine.prepare_live_feed("SHOONYA")
+            self._broker = "SHOONYA"
+            self._symbols = subscriptions
+            self._stop_event = asyncio.Event()
+            feed = ShoonyaMarketFeed(user_id, account_id, access_token)
+            self._task = asyncio.create_task(
+                feed.run(subscriptions, self._on_tick, self._stop_event, self._on_state),
+                name="shoonya-market-feed",
+            )
+            self._task.add_done_callback(self._on_task_done)
 
     async def start_zerodha(
         self,
@@ -69,18 +78,18 @@ class MarketFeedManager:
     ) -> None:
         from app.brokers.zerodha.market_data import ZerodhaMarketFeed
 
-        await self.stop()
-        await market_data_engine.stop()
-        market_data_engine.prepare_live_feed("ZERODHA")
-        self._broker = "ZERODHA"
-        self._symbols = list(token_symbols.values())
-        self._stop_event = asyncio.Event()
-        feed = ZerodhaMarketFeed(api_key, access_token)
-        self._task = asyncio.create_task(
-            feed.run(token_symbols, self._on_tick, self._stop_event),
-            name="zerodha-market-feed",
-        )
-        self._task.add_done_callback(self._on_task_done)
+        async with self._lock:
+            await self._stop_locked()
+            market_data_engine.prepare_live_feed("ZERODHA")
+            self._broker = "ZERODHA"
+            self._symbols = list(token_symbols.values())
+            self._stop_event = asyncio.Event()
+            feed = ZerodhaMarketFeed(api_key, access_token)
+            self._task = asyncio.create_task(
+                feed.run(token_symbols, self._on_tick, self._stop_event, self._on_state),
+                name="zerodha-market-feed",
+            )
+            self._task.add_done_callback(self._on_task_done)
 
     def status(self) -> dict[str, object]:
         base = market_data_engine.status()
