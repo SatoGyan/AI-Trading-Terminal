@@ -11,7 +11,7 @@ type FeedStatus = {
   provider: string;
   instrument_count: number;
   last_tick_at: string | null;
-  connection_state: "DISCONNECTED" | "CONNECTING" | "STREAMING" | "STALE" | "ERROR";
+  connection_state: "DISCONNECTED" | "CONNECTING" | "CONNECTED" | "STREAMING" | "STALE" | "ERROR";
   broker?: string | null;
   subscriptions?: number;
   task_running?: boolean;
@@ -153,11 +153,13 @@ export function MarketOverview() {
       ? `LIVE FEED · ${status.broker ?? status.provider}`
       : status?.connection_state === "CONNECTING"
         ? "CONNECTING"
-        : status?.connection_state === "STALE"
-          ? "STALE FEED"
-          : status?.connection_state === "ERROR"
-            ? "FEED ERROR"
-            : "FEED DISABLED";
+        : status?.connection_state === "CONNECTED"
+          ? "CONNECTED · WAITING FOR TICKS"
+          : status?.connection_state === "STALE"
+            ? "STALE FEED"
+            : status?.connection_state === "ERROR"
+              ? "FEED ERROR"
+              : "FEED DISABLED";
 
   return (
     <section className="panel p-5 xl:col-span-2">
