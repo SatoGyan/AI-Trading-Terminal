@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -17,6 +18,8 @@ from app.instruments.schemas import (
 )
 from app.instruments.service import sync_instrument_master
 from app.services.broker_session_service import load_active_broker_token
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/instruments", tags=["instruments"])
 DbSession = Annotated[AsyncSession, Depends(get_db)]
@@ -114,9 +117,10 @@ async def sync_shoonya_instruments(db: DbSession) -> InstrumentSyncResponse:
     except HTTPException:
         raise
     except Exception as exc:
+        logger.exception("Shoonya instrument master sync failed")
         raise HTTPException(
             status_code=503,
-            detail="Shoonya instrument master sync failed. Check the broker session and network.",
+            detail="Shoonya instrument master sync failed. Check the backend terminal logs.",
         ) from exc
     return InstrumentSyncResponse(**result)
 
@@ -146,8 +150,9 @@ async def sync_zerodha_instruments(db: DbSession) -> InstrumentSyncResponse:
     except HTTPException:
         raise
     except Exception as exc:
+        logger.exception("Zerodha instrument master sync failed")
         raise HTTPException(
             status_code=503,
-            detail="Zerodha instrument master sync failed. Check the broker session and network.",
+            detail="Zerodha instrument master sync failed. Check the backend terminal logs.",
         ) from exc
     return InstrumentSyncResponse(**result)
