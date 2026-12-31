@@ -109,21 +109,21 @@ class MarketDataEngine:
                 self._volume[symbol] += self._random.randint(1, 250)
                 change = last_price - instrument["previous_close"]
                 tick = MarketTick(
-                        symbol=symbol,
-                        display_name=instrument["display_name"],
-                        last_price=round(last_price, 2),
-                        open_price=round(open_price, 2),
-                        high_price=round(high_price, 2),
-                        low_price=round(low_price, 2),
-                        previous_close=instrument["previous_close"],
-                        change=round(change, 2),
-                        change_percent=round(
-                            (change / instrument["previous_close"]) * 100, 2
-                        ),
-                        volume=self._volume[symbol],
-                        timestamp=now,
-                        source="SIMULATED",
-                    )
+                    symbol=symbol,
+                    display_name=instrument["display_name"],
+                    last_price=round(last_price, 2),
+                    open_price=round(open_price, 2),
+                    high_price=round(high_price, 2),
+                    low_price=round(low_price, 2),
+                    previous_close=instrument["previous_close"],
+                    change=round(change, 2),
+                    change_percent=round(
+                        (change / instrument["previous_close"]) * 100, 2
+                    ),
+                    volume=self._volume[symbol],
+                    timestamp=now,
+                    source="SIMULATED",
+                )
                 self.publish(tick)
                 if self._tick_handler is not None:
                     self._tick_handler(tick)
@@ -157,7 +157,15 @@ class MarketDataEngine:
         self._connection_state = "CONNECTING"
 
     def set_connection_state(self, state: str) -> None:
-        if state not in {"DISCONNECTED", "CONNECTING", "CONNECTED", "STREAMING", "STALE", "ERROR"}:
+        allowed_states = {
+            "DISCONNECTED",
+            "CONNECTING",
+            "CONNECTED",
+            "STREAMING",
+            "STALE",
+            "ERROR",
+        }
+        if state not in allowed_states:
             raise ValueError("Invalid market data connection state")
         self._connection_state = state
 
