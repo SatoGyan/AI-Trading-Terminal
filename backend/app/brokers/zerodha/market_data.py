@@ -166,6 +166,13 @@ class ZerodhaMarketFeed:
                             continue
                         for tick in parse_kite_binary_message(message, token_symbols):
                             await on_tick(tick)
+                if not stop_event.is_set():
+                    await on_state("CONNECTING")
+                    try:
+                        await asyncio.wait_for(stop_event.wait(), timeout=backoff)
+                    except TimeoutError:
+                        pass
+                    backoff = min(backoff * 2, self.reconnect_max_seconds)
             except asyncio.CancelledError:
                 raise
             except Exception:
