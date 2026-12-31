@@ -49,6 +49,7 @@ class MarketFeedManager:
         from app.brokers.shoonya.market_data import ShoonyaMarketFeed
 
         await self.stop()
+        await market_data_engine.stop()
         market_data_engine.prepare_live_feed("SHOONYA")
         self._broker = "SHOONYA"
         self._symbols = subscriptions
@@ -69,6 +70,7 @@ class MarketFeedManager:
         from app.brokers.zerodha.market_data import ZerodhaMarketFeed
 
         await self.stop()
+        await market_data_engine.stop()
         market_data_engine.prepare_live_feed("ZERODHA")
         self._broker = "ZERODHA"
         self._symbols = list(token_symbols.values())
