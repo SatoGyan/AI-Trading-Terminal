@@ -63,6 +63,20 @@ def test_kite_parser_reads_equity_quote_packet_and_ignores_heartbeats():
     assert parse_kite_binary_message(b"\x00", {}) == []
 
 
+def test_kite_parser_ignores_zero_ltp_even_when_previous_close_exists():
+    packet = bytearray(44)
+    struct.pack_into(">2i", packet, 0, 11242242, 0)
+    struct.pack_into(">5i", packet, 8, 0, 0, 0, 0, 0)
+    struct.pack_into(">4i", packet, 28, 0, 0, 0, 269445)
+
+    ticks = parse_kite_binary_message(
+        _frame(bytes(packet)),
+        {11242242: "NIFTY2710523350CE"},
+    )
+
+    assert ticks == []
+
+
 def test_kite_parser_rejects_truncated_packet():
     with pytest.raises(ValueError, match="Truncated"):
         parse_kite_binary_message(b"\x00\x01\x00", {})
