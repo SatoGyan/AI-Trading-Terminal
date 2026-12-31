@@ -37,13 +37,8 @@ class ShoonyaAuthClient:
         self.secret_code = secret
         self.timeout_seconds = timeout_seconds
 
-    def build_login_url(self, state: str | None = None) -> str:
-        params = {"client_id": self.client_id}
-        if state is not None:
-            if not state.strip():
-                raise ValueError("OAuth state cannot be empty")
-            params["state"] = state
-        return f"{SHOONYA_AUTHORIZE_URL}?{urlencode(params)}"
+    def build_login_url(self) -> str:
+        return f"{SHOONYA_AUTHORIZE_URL}?{urlencode({'client_id': self.client_id})}"
 
     def create_checksum(self, auth_code: str) -> str:
         if not auth_code.strip():
