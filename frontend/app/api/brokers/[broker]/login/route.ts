@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { hasValidDashboardSession, SESSION_COOKIE_NAME } from "@/lib/server-auth";
+
 const BROKERS = ["shoonya", "zerodha"] as const;
 type Broker = (typeof BROKERS)[number];
 
@@ -20,13 +22,18 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ broker: string }> },
 ) {
+  const session = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!hasValidDashboardSession(session)) {
+    return NextResponse.json({ detail: "Dashboard login required" }, { status: 401 });
+  }
+
   const { broker } = await context.params;
   if (!isBroker(broker)) {
     return NextResponse.json({ detail: "Unsupported broker" }, { status: 404 });
   }
 
   const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) {
+  if (!origin || new URL(origin).host !== request.headers.get("host")) {
     return NextResponse.json({ detail: "Cross-origin request denied" }, { status: 403 });
   }
 
