@@ -39,7 +39,7 @@ class StrategySignal(BaseModel):
     option: OptionContract | None = None
     underlying_price: float
     trigger_price: float
-    stop_price: float
-    target_price: float
+    underlying_stop_price: float = Field(description="Underlying spot-price stop level; not option premium.")
+    underlying_target_price: float = Field(description="Underlying spot-price target level; not option premium.")
     reason: str
     created_at: datetime
