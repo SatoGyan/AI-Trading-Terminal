@@ -1,10 +1,13 @@
 from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 from app.strategies.schemas import OptionContract, StrategySignal, UnderlyingSnapshot
 
+IST = ZoneInfo("Asia/Kolkata")
+
 
 class OpenEqualsLowHighStrategy:
-    """Open=Low -> CE; Open=High -> PE, with one signal per underlying per day."""
+    """Open=Low -> CE; Open=High -> PE, with one signal per India session day."""
 
     strategy_id = "OPEN_EQUALS_LOW_HIGH"
 
@@ -49,7 +52,10 @@ class OpenEqualsLowHighStrategy:
         snapshot: UnderlyingSnapshot,
         contracts: list[OptionContract] | None = None,
     ) -> StrategySignal | None:
-        session_date = snapshot.timestamp.date()
+        timestamp = snapshot.timestamp
+        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+            timestamp = timestamp.replace(tzinfo=UTC)
+        session_date = timestamp.astimezone(IST).date()
         key = (snapshot.symbol.upper(), session_date)
         if key in self._emitted or snapshot.volume < self.minimum_volume:
             return None
@@ -81,6 +87,8 @@ class OpenEqualsLowHighStrategy:
         option = self._select_option(
             snapshot.symbol, snapshot.last_price, option_type, contracts or [], session_date
         )
+        if option is None:
+            return None
         self._emitted.add(key)
         return StrategySignal(
             strategy_id=self.strategy_id,
