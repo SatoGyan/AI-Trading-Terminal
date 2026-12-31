@@ -110,7 +110,7 @@ The dashboard includes a persistent PAPER account and trade journal. Default loc
 - Maximum 3 open positions and 4 paper entries per day
 - Maximum 5 lots per trade
 
-Adjust these in `backend/.env` before starting the API. The UI requires option-premium entry, stop and target values with `stop < entry < target`. Use the exact option symbol received from the live feed and the current lot size from the broker contract master. Auto SL/Target exits only happen when a matching option tick reaches the backend. A disconnected feed cannot protect a position; use Paper History and manual close for local testing.
+Adjust these in backend/.env before starting the API. For automatic PAPER entries, PAPER_OPTION_STOP_LOSS_PCT=20 and PAPER_OPTION_TARGET_PCT=40 define premium-relative exits; the Risk Engine still enforces the rupee risk and capital ceilings. The UI requires manual option-premium entry, stop and target values with stop < entry < target. Use the exact option symbol received from the live feed and the current lot size from the broker contract master. Auto SL/Target exits only happen when a matching option tick reaches the backend. A disconnected feed cannot protect a position; use Paper History and manual close for local testing.
 
 Paper positions are saved in PostgreSQL and survive application restarts. Paper order requests never call the broker order APIs.
 
@@ -118,6 +118,12 @@ Paper positions are saved in PostgreSQL and survive application restarts. Paper 
 
 Set `OPENAI_API_KEY` and `OPENAI_MODEL` in `backend/.env` to enable `POST /api/ai/advisory`. The endpoint reviews a pre-created deterministic signal and a supplied market context using structured output. It can return SUPPORTS, CAUTION or NO_OPINION plus reasons and risk flags. It cannot create/change a signal, set entry/stop/target/quantity, allocate capital, call a broker, or override the deterministic Risk Engine. The app still starts without an OpenAI key.
 
+## 9. Automatic PAPER strategy
+
+The dashboard's Strategy Automation panel includes a persistent Start/Pause control. It is disabled by default. When armed, the backend scans NIFTY 50 and BANKNIFTY only during weekdays from 09:15 to 15:30 IST, and only while a fresh authenticated Shoonya or Zerodha feed is streaming. It selects the nearest-expiry, nearest-strike option from the synced NFO master, subscribes the option token to the active socket, and waits for a fresh positive premium tick. The PAPER OMS then applies the configured premium-relative stop/target and existing deterministic risk limits. Each underlying can emit at most one signal per broker per India session date.
+
+Start with PAPER Automation only after validating the live index feed, the synced contract master and option-premium ticks. Stop/Pause disables new signals; it does not close existing PAPER positions. For this release, run one FastAPI worker. No actual broker order is placed.
+
 ## Current boundary
 
-The local simulator is synthetic and is not exchange data. A real live-feed test requires your broker API session, account permissions and correct instrument tokens. Strategy evaluation and risk calculations are deterministic code modules; automated market-wide scanning and scheduled signal orchestration and live order execution are not yet complete. Live order execution remains disabled.
+The local simulator is synthetic and is not exchange data. The automated scanner currently covers the NIFTY 50 and BANKNIFTY index feeds, not every F&O stock or a top-gainers/top-losers universe. Automatic master download, holiday-calendar integration, tick/candle history replay, backtesting, multi-worker Redis fan-out and live order execution remain unimplemented. Live order execution remains disabled.
