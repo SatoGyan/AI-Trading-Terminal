@@ -26,8 +26,8 @@ def test_open_equals_low_creates_ce_signal_and_selects_nearest_atm_contract():
     assert signal.side == "BUY_CE"
     assert signal.option is not None
     assert signal.option.instrument_token == 1
-    assert signal.stop_price == 81.2
-    assert signal.target_price == 141.2
+    assert signal.underlying_stop_price == 81.2
+    assert signal.underlying_target_price == 141.2
     assert strategy.evaluate(snapshot, contracts) is None
 
 
@@ -45,7 +45,7 @@ def test_open_equals_high_creates_pe_signal():
     assert signal is not None
     assert signal.side == "BUY_PE"
     assert signal.reason == "OPEN_EQUALS_HIGH_BEARISH"
-    assert signal.target_price == 58
+    assert signal.underlying_target_price == 58
 
 
 def test_strategy_ignores_flat_ambiguous_and_inconsistent_bars():
