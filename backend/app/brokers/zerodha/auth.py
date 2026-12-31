@@ -15,7 +15,7 @@ INDIA_TZ = ZoneInfo("Asia/Kolkata")
 
 
 class ZerodhaAuthClient:
-    """Kite Connect login and request-token exchange. Does not place orders."""
+    """Kite Connect login and request-token exchange. This client cannot place orders."""
 
     def __init__(
         self,
@@ -36,9 +36,13 @@ class ZerodhaAuthClient:
         self.api_secret = secret
         self.timeout_seconds = timeout_seconds
 
-    def build_login_url(self) -> str:
-        query = urlencode({"v": "3", "api_key": self.api_key})
-        return f"{ZERODHA_LOGIN_URL}?{query}"
+    def build_login_url(self, state: str | None = None) -> str:
+        params = {"v": "3", "api_key": self.api_key}
+        if state is not None:
+            if not state.strip():
+                raise ValueError("OAuth state cannot be empty")
+            params["redirect_params"] = state
+        return f"{ZERODHA_LOGIN_URL}?{urlencode(params)}"
 
     def create_checksum(self, request_token: str) -> str:
         if not request_token.strip():
@@ -51,11 +55,9 @@ class ZerodhaAuthClient:
         current = now or datetime.now(UTC)
         if current.tzinfo is None or current.utcoffset() is None:
             raise ValueError("now must be timezone-aware")
-        local_now = current.astimezone(INDIA_TZ)
-        expiry_day = local_now.date()
-        if local_now.time() >= time(6, 0):
-            expiry_day += timedelta(days=1)
-        local_expiry = datetime.combine(expiry_day, time(6, 0), tzinfo=INDIA_TZ)
+        login_date = current.astimezone(INDIA_TZ).date()
+        expiry_date = login_date + timedelta(days=1)
+        local_expiry = datetime.combine(expiry_date, time(6, 0), tzinfo=INDIA_TZ)
         return local_expiry.astimezone(UTC)
 
     async def exchange_request_token(
@@ -85,8 +87,15 @@ class ZerodhaAuthClient:
         user_id = data.get("user_id") if isinstance(data, dict) else None
         if not isinstance(body, dict) or body.get("status") != "success":
             raise BrokerAuthenticationError("Zerodha rejected authentication")
-        if not isinstance(token, str) or not token or not isinstance(user_id, str) or not user_id:
-            raise BrokerAuthenticationError("Zerodha response is missing session identity or token")
+        if (
+            not isinstance(token, str)
+            or not token
+            or not isinstance(user_id, str)
+            or not user_id
+        ):
+            raise BrokerAuthenticationError(
+                "Zerodha response is missing session identity or token"
+            )
         return BrokerSessionGrant(
             broker=BrokerName.ZERODHA,
             broker_user_id=user_id,
