@@ -6,6 +6,7 @@ import { BrokerPanel } from "../components/broker-panel";
 import { MarketOverview } from "../components/market-overview";
 import { PaperTradingPanel } from "../components/paper-trading-panel";
 import { AIAdvisoryPanel } from "../components/ai-advisory-panel";
+import { StrategyAutomationPanel } from "../components/strategy-automation-panel";
 import { hasValidDashboardSession, SESSION_COOKIE_NAME } from "../lib/server-auth";
 
 const nav = ["Overview", "AI Analysis", "Strategies", "Signals", "Positions", "Orders", "Backtesting", "Broker Accounts", "Risk Controller", "Settings"];
@@ -41,6 +42,7 @@ export default async function DashboardPage() {
         <MarketOverview />
         <section className="panel p-5"><div className="flex items-center gap-2"><ShieldCheck className="text-emerald-300" size={18}/><h3 className="font-semibold">Safety Controls</h3></div><div className="mt-6 space-y-4 text-sm"><p className="flex items-center justify-between"><span className="muted">Trading Mode</span><strong>PAPER</strong></p><p className="flex items-center justify-between"><span className="muted">Live Trading</span><strong className="text-rose-300">Disabled</strong></p><p className="flex items-center justify-between"><span className="muted">Order Execution</span><strong>Not Available</strong></p></div></section>
       </div>
+      <StrategyAutomationPanel />
       <AIAdvisoryPanel />
       <PaperTradingPanel />
 

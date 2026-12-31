@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 class MarketFeedManager:
-    """Owns one market feed and an isolated worker for PAPER tick processing."""
+    """Owns one feed, dynamic subscriptions and an isolated PAPER tick worker."""
 
     def __init__(self) -> None:
         self._task: asyncio.Task[None] | None = None
@@ -24,18 +24,19 @@ class MarketFeedManager:
         self._paper_worker_task: asyncio.Task[None] | None = None
         self._session_factory: async_sessionmaker | None = None
         self._dropped_paper_ticks = 0
+        self._zerodha_token_symbols: dict[int, str] = {}
+        self._shoonya_subscriptions: list[str] = []
+        self._zerodha_subscription_updates: asyncio.Queue[dict[int, str]] | None = None
+        self._shoonya_subscription_updates: asyncio.Queue[list[str]] | None = None
 
     async def start(self) -> None:
         if self._paper_worker_task and not self._paper_worker_task.done():
             return
         self._paper_queue = asyncio.Queue(maxsize=5000)
-        self._session_factory = async_sessionmaker(
-            get_engine(), expire_on_commit=False
-        )
+        self._session_factory = async_sessionmaker(get_engine(), expire_on_commit=False)
         market_data_engine.set_tick_handler(self._enqueue_paper_tick)
         self._paper_worker_task = asyncio.create_task(
-            self._run_paper_worker(),
-            name="paper-tick-worker",
+            self._run_paper_worker(), name="paper-tick-worker"
         )
 
     def _enqueue_paper_tick(self, tick: MarketTick) -> None:
@@ -68,10 +69,7 @@ class MarketFeedManager:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                logger.exception(
-                    "Paper trade tick processing failed: symbol=%s",
-                    tick.symbol,
-                )
+                logger.exception("PAPER tick processing failed: symbol=%s", tick.symbol)
             finally:
                 self._paper_queue.task_done()
 
@@ -88,6 +86,10 @@ class MarketFeedManager:
         self._stop_event = None
         self._broker = None
         self._symbols = []
+        self._zerodha_token_symbols = {}
+        self._shoonya_subscriptions = []
+        self._zerodha_subscription_updates = None
+        self._shoonya_subscription_updates = None
         await market_data_engine.stop()
         market_data_engine.disable()
 
@@ -124,11 +126,7 @@ class MarketFeedManager:
             market_data_engine.set_connection_state("ERROR")
 
     async def start_shoonya(
-        self,
-        user_id: str,
-        account_id: str,
-        access_token: str,
-        subscriptions: list[str],
+        self, user_id: str, account_id: str, access_token: str, subscriptions: list[str]
     ) -> None:
         from app.brokers.shoonya.market_data import ShoonyaMarketFeed
 
@@ -136,25 +134,25 @@ class MarketFeedManager:
             await self._stop_locked()
             market_data_engine.prepare_live_feed("SHOONYA")
             self._broker = "SHOONYA"
-            self._symbols = subscriptions
+            self._shoonya_subscriptions = list(dict.fromkeys(subscriptions))
+            self._symbols = list(self._shoonya_subscriptions)
+            self._shoonya_subscription_updates = asyncio.Queue()
             self._stop_event = asyncio.Event()
             feed = ShoonyaMarketFeed(user_id, account_id, access_token)
             self._task = asyncio.create_task(
                 feed.run(
-                    subscriptions,
+                    self._shoonya_subscriptions,
                     self._on_tick,
                     self._stop_event,
                     self._on_state,
+                    self._shoonya_subscription_updates,
                 ),
                 name="shoonya-market-feed",
             )
             self._task.add_done_callback(self._on_task_done)
 
     async def start_zerodha(
-        self,
-        api_key: str,
-        access_token: str,
-        token_symbols: dict[int, str],
+        self, api_key: str, access_token: str, token_symbols: dict[int, str]
     ) -> None:
         from app.brokers.zerodha.market_data import ZerodhaMarketFeed
 
@@ -162,19 +160,55 @@ class MarketFeedManager:
             await self._stop_locked()
             market_data_engine.prepare_live_feed("ZERODHA")
             self._broker = "ZERODHA"
-            self._symbols = list(token_symbols.values())
+            self._zerodha_token_symbols = dict(token_symbols)
+            self._symbols = list(self._zerodha_token_symbols.values())
+            self._zerodha_subscription_updates = asyncio.Queue()
             self._stop_event = asyncio.Event()
             feed = ZerodhaMarketFeed(api_key, access_token)
             self._task = asyncio.create_task(
                 feed.run(
-                    token_symbols,
+                    self._zerodha_token_symbols,
                     self._on_tick,
                     self._stop_event,
                     self._on_state,
+                    self._zerodha_subscription_updates,
                 ),
                 name="zerodha-market-feed",
             )
             self._task.add_done_callback(self._on_task_done)
+
+    async def subscribe_instrument(
+        self, source: str, exchange: str, token: int, trading_symbol: str
+    ) -> bool:
+        """Add an option token to the active broker socket without restarting it."""
+        async with self._lock:
+            provider = source.strip().upper()
+            if self._broker != provider or self._task is None or self._task.done():
+                return False
+            if provider == "ZERODHA":
+                if token in self._zerodha_token_symbols:
+                    return True
+                if len(self._zerodha_token_symbols) >= 3000:
+                    raise ValueError("Kite WebSocket subscription limit of 3000 reached")
+                self._zerodha_token_symbols[token] = trading_symbol
+                if self._zerodha_subscription_updates is None:
+                    raise RuntimeError("Zerodha subscription channel is unavailable")
+                self._zerodha_subscription_updates.put_nowait({token: trading_symbol})
+                self._symbols.append(trading_symbol)
+                return True
+            if provider == "SHOONYA":
+                subscription = f"{exchange}|{token}"
+                if subscription in self._shoonya_subscriptions:
+                    return True
+                if len(self._shoonya_subscriptions) >= 250:
+                    raise ValueError("Shoonya WebSocket subscription limit of 250 reached")
+                self._shoonya_subscriptions.append(subscription)
+                if self._shoonya_subscription_updates is None:
+                    raise RuntimeError("Shoonya subscription channel is unavailable")
+                self._shoonya_subscription_updates.put_nowait([subscription])
+                self._symbols.append(subscription)
+                return True
+            return False
 
     def status(self) -> dict[str, object]:
         base = market_data_engine.status()
@@ -184,9 +218,7 @@ class MarketFeedManager:
             and base.last_tick_at is not None
             and (now - base.last_tick_at).total_seconds() > 15
         ):
-            base = base.model_copy(
-                update={"ready": False, "connection_state": "STALE"}
-            )
+            base = base.model_copy(update={"ready": False, "connection_state": "STALE"})
         return {
             **base.model_dump(mode="json"),
             "broker": self._broker,

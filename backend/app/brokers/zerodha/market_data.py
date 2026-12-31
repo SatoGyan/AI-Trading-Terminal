@@ -53,14 +53,7 @@ def parse_kite_binary_message(
             continue
 
         last_price = _price(_int32(packet, 4))
-        # Kite LTP-only frames do not carry the OHLC/previous-close fields required
-        # by MarketTick. The feed is requested in full mode, so ignore these frames.
-        if packet_length == 8:
-            continue
-        # Some illiquid/closed-market contracts can arrive with a zero LTP while
-        # still carrying a non-zero previous close. Never turn that into a -100%
-        # price update or send it to PAPER SL/Target processing.
-        if last_price <= 0:
+        if packet_length == 8 or last_price <= 0:
             continue
 
         if packet_length in {28, 32}:
@@ -113,7 +106,7 @@ def parse_kite_binary_message(
 
 
 class ZerodhaMarketFeed:
-    """One multiplexed Kite WebSocket using full quote packets and reconnects."""
+    """One multiplexed Kite WebSocket with reconnects and live token additions."""
 
     def __init__(
         self,
@@ -135,12 +128,12 @@ class ZerodhaMarketFeed:
         on_tick: TickHandler,
         stop_event: asyncio.Event,
         on_state: StateHandler,
+        subscription_updates: asyncio.Queue[dict[int, str]] | None = None,
     ) -> None:
         if not token_symbols:
             raise ValueError("At least one Kite instrument token is required")
         if len(token_symbols) > 3000:
             raise ValueError("Kite WebSocket supports a maximum of 3000 instruments per connection")
-        tokens = list(token_symbols)
         query = urlencode({"api_key": self.api_key, "access_token": self.access_token})
         url = f"{ZERODHA_WS_URL}?{query}"
         backoff = self.reconnect_min_seconds
@@ -154,13 +147,41 @@ class ZerodhaMarketFeed:
                     close_timeout=5,
                     max_size=2**20,
                 ) as socket:
-                    await socket.send(json.dumps({"a": "subscribe", "v": tokens}))
-                    await socket.send(json.dumps({"a": "mode", "v": ["full", tokens]}))
+                    subscribed = set(token_symbols)
+                    await socket.send(json.dumps({"a": "subscribe", "v": list(subscribed)}))
+                    await socket.send(json.dumps({"a": "mode", "v": ["full", list(subscribed)]}))
                     await on_state("CONNECTED")
                     backoff = self.reconnect_min_seconds
                     while not stop_event.is_set():
+                        if subscription_updates is not None:
+                            additions: dict[int, str] = {}
+                            while True:
+                                try:
+                                    update = subscription_updates.get_nowait()
+                                except asyncio.QueueEmpty:
+                                    break
+                                additions.update(update)
+                                subscription_updates.task_done()
+                            new_tokens = {
+                                token: symbol for token, symbol in additions.items()
+                                if token not in subscribed
+                            }
+                            if new_tokens:
+                                if len(subscribed) + len(new_tokens) > 3000:
+                                    raise RuntimeError(
+                                        "Kite WebSocket subscription limit of "
+                                        "3000 instruments reached"
+                                    )
+                                token_symbols.update(new_tokens)
+                                token_list = list(new_tokens)
+                                await socket.send(json.dumps({"a": "subscribe", "v": token_list}))
+                                await socket.send(
+                                    json.dumps({"a": "mode", "v": ["full", token_list]})
+                                )
+                                subscribed.update(new_tokens)
+
                         try:
-                            message = await asyncio.wait_for(socket.recv(), timeout=1.0)
+                            message = await asyncio.wait_for(socket.recv(), timeout=0.5)
                         except TimeoutError:
                             continue
                         if isinstance(message, str):

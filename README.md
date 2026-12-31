@@ -1,62 +1,64 @@
 # AI Trading Terminal
 
-A local-first AI-assisted trading platform for NIFTY 50 and BANKNIFTY options, designed for Shoonya and Zerodha. The architecture keeps market data, strategy decisions, deterministic risk checks and order execution as separate services.
+A local-first AI-assisted NIFTY 50 and BANKNIFTY options research terminal for Shoonya and Zerodha, with deterministic strategy evaluation, risk-gated PAPER entries and optional OpenAI advisory.
 
 ## Safety defaults
 
-- `TRADING_MODE=PAPER` — paper mode is mandatory in this release.
-- `LIVE_TRADING_ENABLED=false` — live order execution is not implemented.
-- `DEFAULT_EXECUTION_BROKER=NONE` — neither broker is selected for execution.
+- `TRADING_MODE=PAPER`; the backend rejects LIVE mode.
+- `LIVE_TRADING_ENABLED=false`; no broker order placement, modification or cancellation is implemented.
+- `DEFAULT_EXECUTION_BROKER=NONE`.
 - Broker OAuth tokens are encrypted before PostgreSQL persistence.
-- The dashboard is protected by a server-verified password and HttpOnly session cookie.
-- Local synthetic market data is explicitly labeled `SIMULATED`; it is never presented as an exchange feed.
-- PostgreSQL is the durable source of truth. Redis is infrastructure for later coordination features.
+- Dashboard authentication uses a server-verified password and HttpOnly session cookie.
+- Synthetic market data is clearly marked SIMULATED/DEMO and is never accepted by automated strategy scanning.
+- PostgreSQL is the durable source of truth.
 
 ## Implemented
 
-- FastAPI backend, async SQLAlchemy, PostgreSQL migrations and Redis health check.
-- Next.js 15 / React 19 dashboard with a private login gate.
-- Shoonya and Zerodha OAuth login/callback flows, hashed one-time state validation and encrypted token storage.
-- Broker connection status that never returns access tokens.
-- Local synthetic NIFTY 50 and BANKNIFTY ticks for UI and engine development.
-- Shoonya JSON touchline and Zerodha/Kite binary WebSocket adapters, incremental/full tick parsers, reconnect/backoff, one active feed manager and stale-feed status.
-- Secure dashboard controls to start/stop a feed from an encrypted broker session; instrument tokens are entered from the provider instrument master.
-- Deterministic Open=Low → CE / Open=High → PE strategy evaluator with one-signal-per-symbol/day protection.
-- Deterministic lot sizing and risk checks with max trade risk, max daily loss, capital cap, open-position/trade-count limits and AI-confidence-only size scaling.
-- Daily Shoonya NFO/NSE ZIP and Zerodha/Kite CSV instrument-master sync, indexed option-contract search and contract picker.
-- Optional OpenAI Responses API advisory endpoint using structured output; advisory-only, never an order or a risk override.
-- Persistent PostgreSQL PAPER OMS with open/close journal, auto premium SL/Target exits on matching option ticks, capital reservation and realized/unrealized P&L.
-- Dashboard paper account summary, manual PAPER entry and position/history panels.
-- Market-data status/snapshot REST endpoints and adapter/risk/strategy parser tests.
-- Pytest, Ruff, TypeScript and production-build CI.
+- FastAPI backend, Next.js dashboard, PostgreSQL/Alembic and Redis health infrastructure.
+- Shoonya and Zerodha OAuth, encrypted session storage and protected frontend-to-backend proxy routes.
+- Shoonya JSON and Zerodha Kite binary WebSocket feeds, reconnect handling, stale-feed detection and dynamic option-token subscriptions.
+- Kite CSV and Shoonya NSE/NFO ZIP instrument-master import, search and contract selection.
+- Deterministic Open=Low → BUY_CE / Open=High → BUY_PE strategy evaluator.
+- Persistent IST strategy automation for NIFTY 50 and BANKNIFTY, weekday scan window 09:15–15:30 IST.
+- Automatic nearest-expiry / nearest-strike option selection from the synced NFO master.
+- Persistent daily signal journal and automatic subscription of the selected option contract.
+- Signal-to-PAPER entry flow: waits for a fresh positive option premium tick, then uses the existing deterministic Risk Engine and PAPER OMS.
+- Premium-relative auto PAPER exits (default 20% stop / 40% target), capital reservation, trade limits, P&L and PostgreSQL journal.
+- Dashboard Start/Pause automation controls, scheduler/feed status and recent signal history.
+- Optional structured OpenAI advisory that cannot alter signals, risk or orders.
 
-## Not yet enabled
+## Automation safety and scope
 
-- Automatic scheduled daily instrument sync and market-wide F&O universe scanner.
-- Market-open strategy scheduler and autonomous signal-to-paper-entry orchestration.
-- Live order placement, modification or cancellation.
+The scheduler runs continuously but is **disabled by default**. Click **Start PAPER Automation** in the dashboard to arm it. It scans only while an authenticated Shoonya or Zerodha market feed is streaming with fresh ticks, during weekdays between 09:15 and 15:30 IST. It uses synced NFO instrument data, dynamically subscribes the chosen option and waits for a matching live premium tick before creating a PAPER position. A stale/disconnected feed blocks new entries.
 
-A broker OAuth session is separate from live-feed readiness: the Market Overview must show a connected/streaming state and fresh ticks. The WebSocket adapters are protocol implementations with parser tests; real broker connectivity still depends on your valid account session, correct instrument tokens, broker permissions and network. No order placement is wired to these market feeds.
+It currently scans only the NIFTY 50 and BANKNIFTY index feeds. It is not yet a market-wide F&O scanner or top-gainers/top-losers scanner. It does not submit orders to a broker.
+
+## Not yet implemented
+
+- Live broker order placement, modification, cancellation or reconciliation.
+- Automated daily instrument-master download and NSE holiday-calendar integration.
+- Tick/candle history persistence, replay and historical backtesting.
+- Distributed/multi-worker scanner lease and Redis fan-out. Run one FastAPI worker for this release.
+- Market-wide F&O stock universe scanning and top-gainers/top-losers scanning.
+
+A PAPER stop/target is processed only when the backend receives the matching option tick. A stale or disconnected feed cannot guarantee an exit. Do not treat PAPER positions as real-money risk protection.
 
 ## Local setup (Windows)
 
-Requirements: Python 3.12+, Node.js 20+, Docker Desktop with Compose, and Git.
+Requirements: Python 3.12+, Node.js 20+, Docker Desktop with Compose and Git.
 
-1. Clone the repository and open its folder:
+1. Clone and open:
    ```powershell
    git clone https://github.com/SatoGyan/AI-Trading-Terminal.git
    cd AI-Trading-Terminal
-   ```
-2. Create the local environment files:
-   ```powershell
    Copy-Item backend/.env.example backend/.env
    Copy-Item frontend/.env.example frontend/.env.local
    ```
-3. Start PostgreSQL and Redis:
+2. Start infrastructure:
    ```powershell
    docker compose up -d postgres redis
    ```
-4. Install and migrate the backend:
+3. Install/migrate/start backend:
    ```powershell
    cd backend
    py -3.12 -m venv .venv
@@ -66,28 +68,27 @@ Requirements: Python 3.12+, Node.js 20+, Docker Desktop with Compose, and Git.
    alembic upgrade head
    uvicorn app.main:app --reload --port 8020
    ```
-5. In a second terminal, install and run the frontend:
+4. In a second PowerShell terminal:
    ```powershell
    cd frontend
    npm ci
    npm run dev
    ```
-6. Open `http://localhost:3000`. The example backend env enables the local `SIMULATED` feed. Synthetic values are marked DEMO and are not real market prices.
+5. Open `http://localhost:3000`.
 
-For macOS/Linux, activate the virtual environment with `source .venv/bin/activate`.
+Configure `DASHBOARD_ACCESS_PASSWORD` and `APP_SESSION_SECRET` in `frontend/.env.local`. Configure matching `ADMIN_API_TOKEN` / `BACKEND_ADMIN_TOKEN`, `BROKER_TOKEN_ENCRYPTION_KEY` and provider credentials in backend/frontend server-only environments as described in `docs/BROKER_OAUTH_SETUP.md`. Never commit environment files or share credentials in chat.
 
-## Local environment and broker credentials
+Automation defaults in `backend/.env`:
+- `PAPER_OPTION_STOP_LOSS_PCT=20`
+- `PAPER_OPTION_TARGET_PCT=40`
+- `STRATEGY_SCAN_INTERVAL_SECONDS=2`
 
-The example frontend dashboard password and session secret are blank by design. Set `DASHBOARD_ACCESS_PASSWORD` and a random `APP_SESSION_SECRET` (at least 32 characters) in `frontend/.env.local` before signing in. Set matching `ADMIN_API_TOKEN` and `BACKEND_ADMIN_TOKEN` values, plus a Fernet key, in backend/frontend server environments before using broker OAuth.
-
-Actual broker API keys are optional for the simulator and must only be added to local server-side environment files. Never commit real credentials or paste them into chat. Shoonya also requires the backend's static public egress IP to be whitelisted with the broker.
-
-See [Broker OAuth setup](docs/BROKER_OAUTH_SETUP.md) and [Local development](docs/LOCAL_DEVELOPMENT.md) for details.
+Sync the broker instrument master before each session. Validate fresh index and option ticks before arming PAPER Automation. Synthetic feed values are for interface development only.
 
 ## Verification
 
-From `backend/`: `ruff check app tests`, `alembic upgrade head`, and `pytest -q`.
+Backend: `ruff check app tests`, `alembic upgrade head`, `pytest -q`.
 
-From `frontend/`: `npx tsc --noEmit` and `npm run build`.
+Frontend: `npx tsc --noEmit`, `npm run build`.
 
-This software is an engineering project, not investment advice or a guarantee of trading performance. Do not enable real-money execution based on a successful build or simulated data.
+This is a software engineering and paper-trading research tool, not investment advice or a guarantee of trading performance.

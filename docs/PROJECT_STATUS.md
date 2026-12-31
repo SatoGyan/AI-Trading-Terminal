@@ -2,50 +2,47 @@
 
 This page distinguishes code that is present in the repository from operations that require account credentials or additional implementation work.
 
-## Implemented in this branch
+## Implemented
 
 | Area | Status |
 |---|---|
-| Private dashboard login | Implemented; server-side password verification and HttpOnly signed session |
-| Shoonya OAuth | Implemented; encrypted broker session persistence |
-| Zerodha OAuth | Implemented; encrypted broker session persistence |
-| Local demo feed | Implemented; synthetic index and option-premium ticks clearly marked DEMO |
-| Shoonya WebSocket adapter | Implemented; JSON connect/ack, subscriptions, tk/tf tick merge, reconnect |
-| Zerodha Kite WebSocket adapter | Implemented; subscribe/full mode, supported binary packet parsing, reconnect |
-| Common feed lifecycle | Implemented; single selected feed per backend process, status and stale detection |
-| Instrument master | Implemented; Shoonya NSE/NFO ZIP and Kite authenticated CSV parsing, upsert and search |
-| Open=Low / Open=High evaluator | Implemented as a deterministic module; not a market-wide auto scanner |
-| Risk Engine | Implemented; whole-lot sizing and hard caps independent from AI |
-| PAPER OMS | Implemented; PostgreSQL journal, capital reservation, manual entry/close, P&L and tick-based premium exits |
-| OpenAI advisory | Implemented as opt-in structured advisory; cannot change signal, sizing, limits or orders |
-| Dashboard | Implemented; broker connections, market feed, instruments, PAPER journal and AI advisory |
-| CI and local setup | GitHub Actions and Windows PowerShell setup guide included |
+| Private dashboard login | Server-side password verification and HttpOnly signed session |
+| Shoonya OAuth | Encrypted broker session persistence |
+| Zerodha OAuth | Encrypted broker session persistence |
+| Broker market data | Shoonya and Kite WebSocket adapters, reconnects, stale status and dynamic option-token subscriptions |
+| Instrument master | Shoonya NSE/NFO ZIP and Kite authenticated CSV parsing, PostgreSQL upsert/search and contract picker |
+| Open=Low / Open=High strategy | Deterministic CE/PE evaluator using India session dates |
+| IST automation scheduler | Persistent start/pause state; weekday 09:15–15:30 IST scan window |
+| Automated option selection | Nearest-expiry, nearest-strike CE/PE selection from the synced NFO master for NIFTY and BANKNIFTY |
+| Automatic feed subscription | Scanner adds the selected option token to the already-active Shoonya/Kite WebSocket |
+| Persistent signal journal | Unique daily strategy/source/underlying key prevents repeat signals after restarts |
+| Signal-to-PAPER workflow | Waits for a fresh positive option premium tick, then submits the entry to the deterministic Risk Engine and PAPER OMS |
+| PAPER risk exits | Premium-relative stop/target, lot sizing, capital reservation, max daily loss, daily trade cap and tick-driven exits |
+| Dashboard | Broker status, market feed, PAPER OMS, AI advisory, automation start/pause, scanner status and signal journal |
+| Safety | PAPER mode enforced, LIVE disabled, DEFAULT_EXECUTION_BROKER=NONE; no broker order API |
 
-## Requires user-supplied local configuration
+## Local configuration still required
 
 - Shoonya / Zerodha API credentials and broker permissions.
 - A Shoonya server public egress IP allowlisted by the broker, where required.
 - Private dashboard password, session secret, backend admin token and Fernet key.
 - Optional OpenAI API key and model name.
-- A successful OAuth login and current instrument master sync.
-- Correct option token subscriptions for the chosen feed.
+- Successful OAuth, daily instrument-master sync and correct live market-data permissions.
+- Click Start PAPER Automation on the dashboard. It is disabled by default and its enabled state persists in PostgreSQL.
 
 Never commit environment files and never share passwords, OTPs, API secrets or access tokens in chat.
 
-## Not implemented / not claimed complete
+## Remaining implementation boundaries
 
-- Live order placement, modification, cancellation, reconciliation or execution-broker selection.
-- Fully automated market-wide F&O scanner and a 09:15 IST scheduled strategy engine.
-- Automatic option contract selection and feed subscription orchestration for every candidate.
-- Automatic Open=Low/Open=High signal-to-paper-entry workflow. The evaluator exists and the PAPER OMS can be tested independently, but automatic entry is not wired.
-- Multi-worker/distributed market feed lease, Redis-backed fan-out, tick/candle persistence, replay or backtesting.
-- Automated risk/AI capital-allocation orchestration across strategies.
-- Broker-side order/position reconciliation or proof of a connected live account.
+- The automated strategy currently scans the NIFTY 50 and BANKNIFTY index feeds, not every stock in the F&O universe or a top-gainers/top-losers basket.
+- Automatic daily instrument-master download/scheduling is not included; sync the broker master before each session.
+- Market tick/candle history persistence, replay and historical backtesting are not implemented.
+- Multi-worker/distributed scanner lease and Redis fan-out are not implemented. Run a single FastAPI worker for this release.
+- NSE holiday-calendar integration is not included. The scheduler uses weekday/time checks and additionally requires fresh live broker ticks.
+- Broker-side order/position reconciliation and live order placement, modification or cancellation are not implemented.
 
 ## Important execution safety
 
-This branch is PAPER-only. Settings validation rejects `TRADING_MODE=LIVE` and rejects `LIVE_TRADING_ENABLED=true`. `DEFAULT_EXECUTION_BROKER` remains `NONE`. No broker order endpoint or order-placement adapter is present.
+Automation can create PAPER entries without an extra click after it has been explicitly armed. It never submits a broker order. A signal is saved once per broker, underlying and India session date. The selected option is subscribed automatically and the scanner waits for a fresh matching premium tick before requesting a PAPER entry. The configured premium stop and target are percentages of the option entry premium; the strategy's underlying stop/target levels are separately journaled and are not treated as option prices.
 
-A successful OAuth callback only confirms token exchange and encrypted persistence. A WebSocket's CONNECTED state means the transport handshake succeeded; STREAMING requires ticks to arrive. A feed can become STALE after 15 seconds without a tick. Neither a stored OAuth session nor a simulated feed proves actual account market-data permissions.
-
-A PAPER stop/target exit is processed on the next matching option tick. A disconnected feed cannot guarantee a stop exit. Use the PAPER system for software testing only, not for real-money risk protection.
+A stale or disconnected feed blocks new automated entries. A PAPER stop/target exit is processed on the next matching option tick; a disconnected feed cannot guarantee a stop exit. Do not treat the PAPER system as real-money risk protection.

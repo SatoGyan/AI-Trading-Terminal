@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     paper_max_open_positions: int = Field(default=3, ge=1, le=25)
     paper_max_trades_per_day: int = Field(default=4, ge=1, le=50)
     paper_max_lots_per_trade: int = Field(default=5, ge=1, le=100)
+    # Automatic paper entries use option-premium exits, not underlying index points.
+    paper_option_stop_loss_pct: float = Field(default=20, gt=0, le=90)
+    paper_option_target_pct: float = Field(default=40, gt=0, le=500)
+    strategy_scan_interval_seconds: float = Field(default=2.0, ge=1, le=30)
     admin_api_token: SecretStr | None = None
     broker_token_encryption_key: SecretStr | None = None
     default_execution_broker: Literal["NONE", "SHOONYA", "ZERODHA"] = "NONE"
