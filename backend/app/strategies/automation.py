@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import UTC, date, datetime, time
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
