@@ -22,6 +22,30 @@ class MarketDataEngine:
             "base": 20000.0,
             "previous_close": 19920.0,
         },
+        {
+            "symbol": "NIFTY-DEMO-CE",
+            "display_name": "NIFTY 50 CALL · DEMO",
+            "base": 100.0,
+            "previous_close": 98.0,
+        },
+        {
+            "symbol": "NIFTY-DEMO-PE",
+            "display_name": "NIFTY 50 PUT · DEMO",
+            "base": 110.0,
+            "previous_close": 109.0,
+        },
+        {
+            "symbol": "BANKNIFTY-DEMO-CE",
+            "display_name": "BANKNIFTY CALL · DEMO",
+            "base": 150.0,
+            "previous_close": 148.0,
+        },
+        {
+            "symbol": "BANKNIFTY-DEMO-PE",
+            "display_name": "BANKNIFTY PUT · DEMO",
+            "base": 160.0,
+            "previous_close": 159.0,
+        },
     )
 
     def __init__(
