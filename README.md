@@ -23,6 +23,8 @@ A local-first AI-assisted trading platform for NIFTY 50 and BANKNIFTY options, d
 - Secure dashboard controls to start/stop a feed from an encrypted broker session; instrument tokens are entered from the provider instrument master.
 - Deterministic Open=Low → CE / Open=High → PE strategy evaluator with one-signal-per-symbol/day protection.
 - Deterministic lot sizing and risk checks with max trade risk, max daily loss, capital cap, open-position/trade-count limits and AI-confidence-only size scaling.
+- Persistent PostgreSQL PAPER OMS with open/close journal, auto premium SL/Target exits on matching option ticks, capital reservation and realized/unrealized P&L.
+- Dashboard paper account summary, manual PAPER entry and position/history panels.
 - Market-data status/snapshot REST endpoints and adapter/risk/strategy parser tests.
 - Pytest, Ruff, TypeScript and production-build CI.
 
@@ -30,7 +32,7 @@ A local-first AI-assisted trading platform for NIFTY 50 and BANKNIFTY options, d
 
 - Automatic instrument-master download, normalization and option-chain synchronization.
 - Market-wide F&O universe scanner, market-open scheduler and automatic strategy orchestration.
-- OpenAI decision-support client and persistent paper OMS with trade/position/P&L history.
+- OpenAI decision-support client and autonomous signal-to-paper-entry orchestration.
 - Live order placement, modification or cancellation.
 
 A broker OAuth session is separate from live-feed readiness: the Market Overview must show a connected/streaming state and fresh ticks. The WebSocket adapters are protocol implementations with parser tests; real broker connectivity still depends on your valid account session, correct instrument tokens, broker permissions and network. No order placement is wired to these market feeds.
