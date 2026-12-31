@@ -11,7 +11,15 @@ function dashboardRedirect(request: NextRequest, broker: string, result: string)
   const target = new URL("/", request.url);
   target.searchParams.set("broker", broker);
   target.searchParams.set("connection", result);
-  return NextResponse.redirect(target);
+  const response = NextResponse.redirect(target);
+  response.cookies.set(`broker_oauth_state_${broker}`, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: `/api/brokers/${broker}/callback`,
+    maxAge: 0,
+  });
+  return response;
 }
 
 export async function GET(
