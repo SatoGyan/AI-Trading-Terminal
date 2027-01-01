@@ -11,7 +11,7 @@ from app.risk.schemas import RiskDecision
 class PaperTradeOpenRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    source: Literal["SHOONYA", "ZERODHA", "SIMULATED"]
+    source: Literal["ZERODHA", "SIMULATED"]
     symbol: str = Field(min_length=1, max_length=100)
     underlying: str = Field(min_length=1, max_length=40)
     instrument_token: int | None = Field(default=None, gt=0)
