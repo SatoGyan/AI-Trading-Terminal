@@ -1,8 +1,10 @@
 import asyncio
+from datetime import UTC, datetime
 
 import pytest
 
 from app.market_data.engine import MarketDataEngine
+from app.market_data.schemas import MarketTick
 
 
 @pytest.mark.asyncio
@@ -13,17 +15,12 @@ async def test_simulated_market_feed_publishes_explicit_demo_ticks():
         await asyncio.sleep(0.03)
         status = engine.status()
         snapshot = engine.snapshot()
-
         assert status.ready is True
         assert status.simulated is True
         assert status.instrument_count == 6
         assert {tick.symbol for tick in snapshot.items} == {
-            "NIFTY50",
-            "BANKNIFTY",
-            "NIFTY-DEMO-CE",
-            "NIFTY-DEMO-PE",
-            "BANKNIFTY-DEMO-CE",
-            "BANKNIFTY-DEMO-PE",
+            "NIFTY50", "BANKNIFTY", "NIFTY-DEMO-CE", "NIFTY-DEMO-PE",
+            "BANKNIFTY-DEMO-CE", "BANKNIFTY-DEMO-PE",
         }
         assert all(tick.source == "SIMULATED" for tick in snapshot.items)
         assert all("DEMO" in tick.display_name for tick in snapshot.items)
@@ -35,7 +32,6 @@ async def test_simulated_market_feed_publishes_explicit_demo_ticks():
 async def test_market_feed_off_is_not_ready_and_does_not_create_ticks():
     engine = MarketDataEngine(mode="OFF")
     await engine.start()
-
     assert engine.status().ready is False
     assert engine.status().simulated is False
     assert engine.snapshot().items == []
@@ -47,17 +43,13 @@ def test_market_data_engine_rejects_unknown_mode():
 
 
 @pytest.mark.asyncio
-async def test_live_tick_moves_shared_engine_to_live_streaming_state():
-    from datetime import UTC, datetime
-
-    from app.market_data.schemas import MarketTick
-
+async def test_zerodha_live_tick_moves_shared_engine_to_streaming_state():
     engine = MarketDataEngine(mode="OFF")
-    engine.prepare_live_feed("SHOONYA")
+    engine.prepare_live_feed("ZERODHA")
     engine.publish(
         MarketTick(
             symbol="NFO:123",
-            display_name="DEMO-OPTION",
+            display_name="NIFTY27JAN26000CE",
             last_price=105,
             open_price=100,
             high_price=110,
@@ -67,11 +59,10 @@ async def test_live_tick_moves_shared_engine_to_live_streaming_state():
             change_percent=7.14,
             volume=2000,
             timestamp=datetime.now(UTC),
-            source="SHOONYA",
+            source="ZERODHA",
         )
     )
-
     assert engine.status().mode == "LIVE"
     assert engine.status().ready is True
     assert engine.status().connection_state == "STREAMING"
-    assert engine.snapshot().source == "SHOONYA"
+    assert engine.snapshot().source == "ZERODHA"
