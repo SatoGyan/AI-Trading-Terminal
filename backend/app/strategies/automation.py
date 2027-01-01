@@ -13,8 +13,8 @@ from app.core.config import get_settings
 from app.db.models.instrument import Instrument
 from app.db.models.strategy_automation import StrategyAutomationState
 from app.db.models.strategy_signal import StrategySignalRecord
-from app.instruments.service import INDEX_SYMBOL_ALIASES, INDEX_UNDERLYINGS
 from app.db.session import get_engine
+from app.instruments.service import INDEX_SYMBOL_ALIASES, INDEX_UNDERLYINGS
 from app.market_data.engine import market_data_engine
 from app.market_data.manager import market_feed_manager
 from app.market_data.schemas import MarketTick
