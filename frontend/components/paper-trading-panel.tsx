@@ -20,7 +20,7 @@ type Summary = {
 
 type Trade = {
   id: string;
-  source: "ZERODHA" | "SIMULATED";
+  source: string;
   symbol: string;
   underlying: string;
   side: "BUY_CE" | "BUY_PE";
@@ -426,7 +426,7 @@ export function PaperTradingPanel() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-medium text-sm">{trade.symbol}</p>
-                    <p className="muted mt-1 text-[11px]">{trade.underlying} · {trade.side.replace("_", " ")} · {trade.source}</p>
+                    <p className="muted mt-1 text-[11px]">{trade.underlying} · {trade.side.replace("_", " ")} · {trade.source === "ZERODHA" ? "ZERODHA" : trade.source === "SIMULATED" ? "SIMULATED" : "LEGACY"}</p>
                   </div>
                   <strong className={Number(history ? trade.realized_pnl : trade.unrealized_pnl) >= 0 ? "text-sm text-emerald-300" : "text-sm text-rose-300"}>
                     {money(history ? trade.realized_pnl : trade.unrealized_pnl)}
