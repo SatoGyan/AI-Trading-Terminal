@@ -11,10 +11,7 @@ from app.db.base import Base
 class OAuthLoginState(Base):
     __tablename__ = "oauth_login_states"
     __table_args__ = (
-        CheckConstraint(
-            "broker IN ('SHOONYA', 'ZERODHA')",
-            name="ck_oauth_login_states_broker",
-        ),
+        CheckConstraint("broker = 'ZERODHA'", name="ck_oauth_login_states_broker"),
         Index("ix_oauth_login_states_expires_at", "expires_at"),
         Index("uq_oauth_login_states_state_digest", "state_digest", unique=True),
     )
