@@ -10,10 +10,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import get_settings
-from app.instruments.service import INDEX_SYMBOL_ALIASES, INDEX_UNDERLYINGS
 from app.db.models.instrument import Instrument
 from app.db.models.strategy_automation import StrategyAutomationState
 from app.db.models.strategy_signal import StrategySignalRecord
+from app.instruments.service import INDEX_SYMBOL_ALIASES, INDEX_UNDERLYINGS
 from app.db.session import get_engine
 from app.market_data.engine import market_data_engine
 from app.market_data.manager import market_feed_manager
@@ -141,6 +141,7 @@ async def automation_status(db) -> dict[str, object]:
         "option_stop_loss_pct": get_settings().paper_option_stop_loss_pct,
         "option_target_pct": get_settings().paper_option_target_pct,
     }
+
 
 class StrategyAutomationManager:
     """Single-process IST scheduler; the database signal key is the durable daily guard."""
