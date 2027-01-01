@@ -249,6 +249,41 @@ export function StrategyAutomationPanel() {
   );
 }
 
+function MoverList({
+  title,
+  items,
+  positive,
+}: {
+  title: string;
+  items: Array<{ symbol: string; change_percent: number; last_price: number }>;
+  positive: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold">{title}</h4>
+        <span className="muted text-[10px]">{items.length} symbols</span>
+      </div>
+      {items.length === 0 ? (
+        <p className="muted rounded-lg border border-dashed border-slate-800 p-3 text-center text-[11px]">
+          Waiting for fresh Zerodha F&O quotes.
+        </p>
+      ) : (
+        <div className="space-y-1">
+          {items.slice(0, 20).map((item) => (
+            <div key={item.symbol} className="flex items-center justify-between gap-3 text-[11px]">
+              <span className="truncate font-medium text-slate-300">{item.symbol}</span>
+              <span className={positive ? "shrink-0 tabular-nums text-emerald-300" : "shrink-0 tabular-nums text-rose-300"}>
+                {item.change_percent > 0 ? "+" : ""}{item.change_percent.toFixed(2)}%
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Metric({ label, value, tone = "text-slate-100" }: { label: string; value: string; tone?: string }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
