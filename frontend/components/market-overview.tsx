@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, CircleAlert, RefreshCw, Radio, Unplug } from "lucide-react";
 
 type Broker = "shoonya" | "zerodha";
@@ -14,6 +14,8 @@ type FeedStatus = {
   connection_state: "DISCONNECTED" | "CONNECTING" | "CONNECTED" | "STREAMING" | "STALE" | "ERROR";
   broker?: string | null;
   subscriptions?: number;
+  subscription_mappings?: Array<{ token: number; symbol: string }>;
+  shoonya_subscriptions?: string[];
   task_running?: boolean;
 };
 
@@ -52,6 +54,9 @@ export function MarketOverview() {
   const [broker, setBroker] = useState<Broker>("shoonya");
   const [shoonyaSubscriptions, setShoonyaSubscriptions] = useState("");
   const [zerodhaTokens, setZerodhaTokens] = useState("");
+  const providerHydrated = useRef(false);
+  const shoonyaSubscriptionsDirty = useRef(false);
+  const zerodhaTokensDirty = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -66,8 +71,30 @@ export function MarketOverview() {
         statusResponse.json(),
         snapshotResponse.json(),
       ]);
-      setStatus(statusData as FeedStatus);
+      const feedStatus = statusData as FeedStatus;
+      setStatus(feedStatus);
       setSnapshot(snapshotData as Snapshot);
+
+      // On a full page reload, restore the selector from the broker that owns
+      // the active backend WebSocket. Do not keep overriding a user's new choice
+      // during the current page session.
+      if (!providerHydrated.current) {
+        if (feedStatus.broker === "ZERODHA") setBroker("zerodha");
+        else if (feedStatus.broker === "SHOONYA") setBroker("shoonya");
+        providerHydrated.current = true;
+      }
+
+      // Broker token mappings live with the running backend feed. Restore them
+      // after refresh and also show option tokens dynamically added by the scanner.
+      if (feedStatus.broker === "ZERODHA" && !zerodhaTokensDirty.current) {
+        const mappings = (feedStatus.subscription_mappings ?? [])
+          .map((item) => `${item.token}:${item.symbol}`);
+        if (mappings.length > 0) setZerodhaTokens(mappings.join("\\n"));
+      }
+      if (feedStatus.broker === "SHOONYA" && !shoonyaSubscriptionsDirty.current) {
+        const subscriptions = feedStatus.shoonya_subscriptions ?? [];
+        if (subscriptions.length > 0) setShoonyaSubscriptions(subscriptions.join(", "));
+      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Market data is unavailable");
@@ -122,6 +149,8 @@ export function MarketOverview() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.detail ?? "Could not start market feed");
       setNotice(`${broker.toUpperCase()} feed connection started. Waiting for the first tick.`);
+      if (broker === "zerodha") zerodhaTokensDirty.current = false;
+      else shoonyaSubscriptionsDirty.current = false;
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start market feed");
@@ -246,7 +275,14 @@ export function MarketOverview() {
         <div className="mt-4 grid gap-3 sm:grid-cols-[150px_1fr]">
           <label className="text-xs text-slate-300">
             Provider
-            <select value={broker} onChange={(event) => setBroker(event.target.value as Broker)} className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200">
+            <select
+              value={broker}
+              onChange={(event) => {
+                providerHydrated.current = true;
+                setBroker(event.target.value as Broker);
+              }}
+              className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200"
+            >
               <option value="shoonya">Shoonya</option>
               <option value="zerodha">Zerodha / Kite</option>
             </select>
@@ -256,7 +292,15 @@ export function MarketOverview() {
             <textarea
               rows={2}
               value={broker === "shoonya" ? shoonyaSubscriptions : zerodhaTokens}
-              onChange={(event) => broker === "shoonya" ? setShoonyaSubscriptions(event.target.value) : setZerodhaTokens(event.target.value)}
+              onChange={(event) => {
+                if (broker === "shoonya") {
+                  shoonyaSubscriptionsDirty.current = true;
+                  setShoonyaSubscriptions(event.target.value);
+                } else {
+                  zerodhaTokensDirty.current = true;
+                  setZerodhaTokens(event.target.value);
+                }
+              }}
               placeholder={broker === "shoonya" ? "NSE|<token>, NFO|<token>" : "instrument_token:NIFTY 50"}
               className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 outline-none focus:border-cyan-500"
             />
