@@ -111,3 +111,15 @@ def test_zerodha_fno_feed_mapping_does_not_use_non_equity_rows():
     )
     assert mappings == []
     assert missing == ["INFY", "RELIANCE"]
+
+def test_parse_kite_derivative_underlying_uses_nse_equity_trading_symbol():
+    content = (
+        "instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,"
+        "strike,tick_size,lot_size,instrument_type,segment,exchange\\n"
+        "408065,1594,RELIANCE,RELIANCE INDUSTRIES LIMITED,1000,,0,0.05,1,EQ,NSE,NSE\\n"
+        "123456,55555,RELIANCE27JAN1200CE,RELIANCE INDUSTRIES LIMITED,10,2027-01-28,"
+        "1200,0.05,250,CE,NFO-OPT,NFO\\n"
+    )
+    rows = parse_instrument_master(content, "ZERODHA")
+    option = next(row for row in rows if row["exchange"] == "NFO")
+    assert option["underlying"] == "RELIANCE"
