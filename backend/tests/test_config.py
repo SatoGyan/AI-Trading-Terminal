@@ -14,6 +14,6 @@ def test_execution_broker_must_remain_none_until_order_execution_exists():
         Settings(_env_file=None, default_execution_broker="ZERODHA")
 
 
-def test_shoonya_is_not_a_supported_execution_broker():
+def test_unknown_execution_broker_is_not_supported():
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, default_execution_broker="SHOONYA")
+        Settings(_env_file=None, default_execution_broker="OTHER")
