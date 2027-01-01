@@ -36,30 +36,19 @@ class Settings(BaseSettings):
     paper_max_open_positions: int = Field(default=3, ge=1, le=25)
     paper_max_trades_per_day: int = Field(default=4, ge=1, le=50)
     paper_max_lots_per_trade: int = Field(default=5, ge=1, le=100)
-    # Automatic paper entries use option-premium exits, not underlying index points.
     paper_option_stop_loss_pct: float = Field(default=20, gt=0, le=90)
     paper_option_target_pct: float = Field(default=40, gt=0, le=500)
     strategy_scan_interval_seconds: float = Field(default=2.0, ge=1, le=30)
+
     admin_api_token: SecretStr | None = None
     broker_token_encryption_key: SecretStr | None = None
-    default_execution_broker: Literal["NONE", "SHOONYA", "ZERODHA"] = "NONE"
-    allowed_brokers: list[str] = Field(default_factory=lambda: ["SHOONYA", "ZERODHA"])
+    default_execution_broker: Literal["NONE", "ZERODHA"] = "NONE"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
-    shoonya_client_id: str | None = None
-    shoonya_user_id: str | None = None
-    shoonya_secret_code: SecretStr | None = None
     zerodha_api_key: str | None = None
     zerodha_api_secret: SecretStr | None = None
-
-    @field_validator("allowed_brokers", mode="before")
-    @classmethod
-    def parse_brokers(cls, value):
-        if isinstance(value, str):
-            return [item.strip().upper() for item in value.split(",") if item.strip()]
-        return value
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -75,13 +64,8 @@ class Settings(BaseSettings):
                 "Live trading is unavailable until later implementation phases; "
                 "use PAPER with LIVE_TRADING_ENABLED=false"
             )
-        if (
-            self.default_execution_broker != "NONE"
-            and self.default_execution_broker not in self.allowed_brokers
-        ):
-            raise ValueError(
-                "DEFAULT_EXECUTION_BROKER must be included in ALLOWED_BROKERS"
-            )
+        if self.default_execution_broker != "NONE":
+            raise ValueError("DEFAULT_EXECUTION_BROKER must remain NONE until live execution exists")
         return self
 
 
