@@ -17,6 +17,62 @@ SHOONYA_MASTER_URLS = {
     "NFO": "https://api.shoonya.com/NFO_symbols.txt.zip",
 }
 KITE_MASTER_URL = "https://api.kite.trade/instruments"
+ZERODHA_DEFAULT_INDEX_SYMBOLS = ("NIFTY 50", "NIFTY BANK")
+SHOONYA_DEFAULT_INDEX_ALIASES = (
+    ("NIFTY", ("NIFTY", "NIFTY 50", "NIFTY50")),
+    ("BANKNIFTY", ("BANKNIFTY", "NIFTY BANK")),
+)
+
+
+def zerodha_default_feed_mappings(rows) -> list[dict[str, int | str]]:
+    """Build default Kite index subscriptions from synced NSE index rows."""
+    by_symbol = {
+        row.trading_symbol.upper(): row
+        for row in rows
+        if row.exchange.upper() == "NSE"
+        and row.segment.upper() == "INDICES"
+        and row.trading_symbol.upper() in ZERODHA_DEFAULT_INDEX_SYMBOLS
+        and row.token > 0
+    }
+    return [
+        {
+            "token": by_symbol[symbol].token,
+            "symbol": by_symbol[symbol].trading_symbol,
+            "mapping": f"{by_symbol[symbol].token}:{by_symbol[symbol].trading_symbol}",
+        }
+        for symbol in ZERODHA_DEFAULT_INDEX_SYMBOLS
+        if symbol in by_symbol
+    ]
+
+
+def _instrument_symbol_key(value: str) -> str:
+    return "".join(character for character in value.upper() if character.isalnum())
+
+
+def shoonya_default_feed_subscriptions(rows) -> list[dict[str, int | str]]:
+    """Build Shoonya NSE index subscriptions using rows in its synced master."""
+    normalized = {
+        _instrument_symbol_key(row.trading_symbol): row
+        for row in rows
+        if row.exchange.upper() == "NSE" and row.token > 0
+    }
+    result: list[dict[str, int | str]] = []
+    for underlying, aliases in SHOONYA_DEFAULT_INDEX_ALIASES:
+        selected = next(
+            (normalized[_instrument_symbol_key(alias)] for alias in aliases
+             if _instrument_symbol_key(alias) in normalized),
+            None,
+        )
+        if selected is not None:
+            result.append(
+                {
+                    "token": selected.token,
+                    "symbol": selected.trading_symbol,
+                    "subscription": f"NSE|{selected.token}",
+                    "underlying": underlying,
+                }
+            )
+    return result
 
 
 def _normalized_row(row: dict[str, str]) -> dict[str, str]:

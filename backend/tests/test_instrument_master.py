@@ -1,9 +1,14 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
-from app.instruments.service import parse_instrument_master
+from app.instruments.service import (
+    parse_instrument_master,
+    shoonya_default_feed_subscriptions,
+    zerodha_default_feed_mappings,
+)
 
 
 def test_parse_shoonya_pipe_delimited_option_master():
@@ -74,3 +79,45 @@ def test_instrument_master_rejects_non_numeric_tokens_and_missing_headers():
         parse_instrument_master(content, "SHOONYA")
     with pytest.raises(ValueError, match="header"):
         parse_instrument_master("just text", "ZERODHA")
+
+def test_zerodha_default_feed_mappings_use_synced_nse_indices():
+    rows = [
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY BANK", token=260105
+        ),
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY 50", token=256265
+        ),
+        # Do not accidentally subscribe an option contract as an index.
+        SimpleNamespace(
+            exchange="NFO", segment="NFO-OPT", trading_symbol="NIFTY27JANCE", token=111
+        ),
+    ]
+
+    assert zerodha_default_feed_mappings(rows) == [
+        {"token": 256265, "symbol": "NIFTY 50", "mapping": "256265:NIFTY 50"},
+        {"token": 260105, "symbol": "NIFTY BANK", "mapping": "260105:NIFTY BANK"},
+    ]
+
+
+def test_shoonya_default_feed_subscriptions_use_synced_nse_indices():
+    rows = [
+        SimpleNamespace(exchange="NSE", trading_symbol="BANKNIFTY", token=26009),
+        SimpleNamespace(exchange="NSE", trading_symbol="NIFTY", token=26000),
+        SimpleNamespace(exchange="NFO", trading_symbol="NIFTY", token=123456),
+    ]
+
+    assert shoonya_default_feed_subscriptions(rows) == [
+        {
+            "token": 26000,
+            "symbol": "NIFTY",
+            "subscription": "NSE|26000",
+            "underlying": "NIFTY",
+        },
+        {
+            "token": 26009,
+            "symbol": "BANKNIFTY",
+            "subscription": "NSE|26009",
+            "underlying": "BANKNIFTY",
+        },
+    ]

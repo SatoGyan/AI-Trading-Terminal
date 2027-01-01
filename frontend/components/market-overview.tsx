@@ -38,10 +38,40 @@ type Snapshot = {
   items: Tick[];
 };
 
+type ProviderDefaultItem = {
+  token: number;
+  symbol: string;
+  mapping?: string;
+  subscription?: string;
+  underlying?: string;
+};
+
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8020/api").replace(/\/$/, "");
 
 function number(value: number) {
   return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(value);
+}
+
+function mergeZerodhaMappings(
+  existing: string,
+  incoming: Array<{ token: number; symbol: string }>,
+) {
+  const mappings = new Map<number, string>();
+  for (const row of existing.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean)) {
+    const separator = row.indexOf(":");
+    const token = Number(row.slice(0, separator));
+    const symbol = row.slice(separator + 1).trim();
+    if (separator > 0 && Number.isSafeInteger(token) && token > 0 && symbol) {
+      mappings.set(token, symbol);
+    }
+  }
+  for (const item of incoming) {
+    if (item.token > 0 && item.symbol) mappings.set(item.token, item.symbol);
+  }
+  return [...mappings.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([token, symbol]) => `${token}:${symbol}`)
+    .join("\n");
 }
 
 export function MarketOverview() {
@@ -54,6 +84,8 @@ export function MarketOverview() {
   const [broker, setBroker] = useState<Broker>("shoonya");
   const [shoonyaSubscriptions, setShoonyaSubscriptions] = useState("");
   const [zerodhaTokens, setZerodhaTokens] = useState("");
+  const [mappingLoading, setMappingLoading] = useState(false);
+  const [mappingNotice, setMappingNotice] = useState<string | null>(null);
   const providerHydrated = useRef(false);
   const shoonyaSubscriptionsDirty = useRef(false);
   const zerodhaTokensDirty = useRef(false);
@@ -87,13 +119,22 @@ export function MarketOverview() {
       // Broker token mappings live with the running backend feed. Restore them
       // after refresh and also show option tokens dynamically added by the scanner.
       if (feedStatus.broker === "ZERODHA" && !zerodhaTokensDirty.current) {
-        const mappings = (feedStatus.subscription_mappings ?? [])
-          .map((item) => `${item.token}:${item.symbol}`);
-        if (mappings.length > 0) setZerodhaTokens(mappings.join("\n"));
+        if (feedStatus.subscription_mappings?.length) {
+          setZerodhaTokens((current) =>
+            mergeZerodhaMappings(current, feedStatus.subscription_mappings ?? []),
+          );
+        }
       }
       if (feedStatus.broker === "SHOONYA" && !shoonyaSubscriptionsDirty.current) {
-        const subscriptions = feedStatus.shoonya_subscriptions ?? [];
-        if (subscriptions.length > 0) setShoonyaSubscriptions(subscriptions.join(", "));
+        if (feedStatus.shoonya_subscriptions?.length) {
+          setShoonyaSubscriptions((current) => {
+            const merged = new Set(
+              current.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean),
+            );
+            for (const item of feedStatus.shoonya_subscriptions ?? []) merged.add(item);
+            return [...merged].join(", ");
+          });
+        }
       }
       setError(null);
     } catch (err) {
@@ -108,6 +149,61 @@ export function MarketOverview() {
     const timer = window.setInterval(() => void refresh(), 2000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  async function selectProvider(nextBroker: Broker) {
+    providerHydrated.current = true;
+    setBroker(nextBroker);
+    setError(null);
+    setMappingNotice(null);
+    setMappingLoading(true);
+
+    try {
+      const response = await fetch(
+        `/api/instruments/feed-defaults?source=${nextBroker.toUpperCase()}`,
+        { cache: "no-store" },
+      );
+      const body = await response.json();
+      if (!response.ok) {
+        throw new Error(body.detail ?? "Could not load default broker instrument mappings");
+      }
+
+      const items = (body.items ?? []) as ProviderDefaultItem[];
+      if (nextBroker === "zerodha") {
+        const activeMappings =
+          status?.broker === "ZERODHA" ? status.subscription_mappings ?? [] : [];
+        setZerodhaTokens(() =>
+          mergeZerodhaMappings(
+            "",
+            [
+              ...items.map((item) => ({ token: item.token, symbol: item.symbol })),
+              ...activeMappings,
+            ],
+          ),
+        );
+        zerodhaTokensDirty.current = false;
+      } else {
+        const subscriptions = new Set(
+          items.map((item) => item.subscription).filter((item): item is string => Boolean(item)),
+        );
+        if (status?.broker === "SHOONYA") {
+          for (const item of status.shoonya_subscriptions ?? []) subscriptions.add(item);
+        }
+        setShoonyaSubscriptions([...subscriptions].join(", "));
+        shoonyaSubscriptionsDirty.current = false;
+      }
+
+      setMappingNotice(
+        body.ready
+          ? body.message
+          : body.message ?? "No default index subscriptions found in the synced instrument master.",
+      );
+    } catch (err) {
+      setMappingNotice(null);
+      setError(err instanceof Error ? err.message : "Could not load broker instrument mappings");
+    } finally {
+      setMappingLoading(false);
+    }
+  }
 
   async function connectLiveFeed() {
     setWorking(true);
@@ -277,10 +373,8 @@ export function MarketOverview() {
             Provider
             <select
               value={broker}
-              onChange={(event) => {
-                providerHydrated.current = true;
-                setBroker(event.target.value as Broker);
-              }}
+              onChange={(event) => void selectProvider(event.target.value as Broker)}
+              disabled={mappingLoading}
               className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200"
             >
               <option value="shoonya">Shoonya</option>
@@ -288,7 +382,9 @@ export function MarketOverview() {
             </select>
           </label>
           <label className="text-xs text-slate-300">
-            {broker === "shoonya" ? "Shoonya subscriptions (comma separated)" : "Kite instrument_token:SYMBOL (one per line)"}
+            {broker === "shoonya"
+              ? "Shoonya subscriptions (auto-loaded from master)"
+              : "Kite index tokens (auto-loaded from master; one per line)"}
             <textarea
               rows={2}
               value={broker === "shoonya" ? shoonyaSubscriptions : zerodhaTokens}
@@ -301,16 +397,27 @@ export function MarketOverview() {
                   setZerodhaTokens(event.target.value);
                 }
               }}
-              placeholder={broker === "shoonya" ? "NSE|<token>, NFO|<token>" : "instrument_token:NIFTY 50"}
+              placeholder={
+                mappingLoading
+                  ? "Loading broker index tokens..."
+                  : broker === "shoonya"
+                    ? "NSE|<token>, NFO|<token>"
+                    : "Loading NIFTY 50 and NIFTY BANK from synced master..."
+              }
               className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 outline-none focus:border-cyan-500"
             />
           </label>
         </div>
         <p className="muted mt-2 text-[11px]">
-          Use current instrument tokens from the broker instrument master. Do not guess token values. Connecting a live feed replaces the local simulator; it does not enable order execution.
+          Default NIFTY 50 and NIFTY BANK subscriptions load automatically from the synced broker instrument master when you select a provider. You can add custom symbols manually. Connecting a live feed replaces the local simulator; it does not enable order execution.
         </p>
-        <button onClick={() => void connectLiveFeed()} disabled={working} className="mt-3 inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50">
-          {working ? "Please wait..." : "Connect Live Feed"}
+        {mappingNotice && (
+          <p className="mt-2 rounded-lg border border-cyan-900 bg-cyan-950/30 p-2 text-[11px] text-cyan-200">
+            {mappingNotice}
+          </p>
+        )}
+        <button onClick={() => void connectLiveFeed()} disabled={working || mappingLoading} className="mt-3 inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50">
+          {working ? "Please wait..." : mappingLoading ? "Loading tokens..." : "Connect Live Feed"}
         </button>
       </div>
 
