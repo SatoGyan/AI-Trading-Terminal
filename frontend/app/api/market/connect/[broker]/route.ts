@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { hasValidDashboardSession, SESSION_COOKIE_NAME } from "@/lib/server-auth";
 
-const BROKERS = ["shoonya", "zerodha"] as const;
+const BROKERS = ["zerodha"] as const;
 type Broker = (typeof BROKERS)[number];
 
 export async function POST(
