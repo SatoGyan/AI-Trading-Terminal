@@ -70,7 +70,7 @@ function mergeZerodhaMappings(
   }
   return [...mappings.entries()]
     .sort(([left], [right]) => left - right)
-    .map(([token, symbol]) => \`\${token}:\${symbol}\`)
+    .map(([token, symbol]) => `${token}:${symbol}`)
     .join("\n");
 }
 
