@@ -262,8 +262,9 @@ class StrategyAutomationManager:
                 symbol_to_underlying[symbol_key] = symbol_key
 
         index_alias_lookup = {
-            "".join(ch for alias in aliases for ch in alias.upper() if ch.isalnum()): underlying
+            "".join(ch for ch in alias.upper() if ch.isalnum()): underlying
             for underlying, aliases in INDEX_SYMBOL_ALIASES.items()
+            for alias in aliases
         }
         for row in index_rows:
             symbol_key = "".join(ch for ch in row.trading_symbol.upper() if ch.isalnum())
