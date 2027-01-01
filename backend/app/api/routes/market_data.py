@@ -10,11 +10,7 @@ from app.core.config import get_settings
 from app.db.models.broker_session import BrokerSession
 from app.db.session import get_db
 from app.market_data.manager import market_feed_manager
-from app.market_data.schemas import (
-    MarketSnapshotResponse,
-    ShoonyaMarketConnectRequest,
-    ZerodhaMarketConnectRequest,
-)
+from app.market_data.schemas import MarketSnapshotResponse, ZerodhaMarketConnectRequest
 from app.services.broker_session_service import load_active_broker_token
 
 router = APIRouter(prefix="/market", tags=["market-data"])
@@ -33,11 +29,11 @@ async def market_data_snapshot() -> MarketSnapshotResponse:
     return market_data_engine.snapshot()
 
 
-async def _active_session(db: AsyncSession, broker: str) -> BrokerSession:
+async def _active_zerodha_session(db: AsyncSession) -> BrokerSession:
     result = await db.execute(
         select(BrokerSession)
         .where(
-            BrokerSession.broker == broker,
+            BrokerSession.broker == "ZERODHA",
             BrokerSession.status == "ACTIVE",
             BrokerSession.expires_at > datetime.now(UTC),
         )
@@ -48,36 +44,9 @@ async def _active_session(db: AsyncSession, broker: str) -> BrokerSession:
     if session is None:
         raise HTTPException(
             status_code=409,
-            detail=f"No active {broker} OAuth session. Connect broker first.",
+            detail="No active Zerodha OAuth session. Connect Zerodha first.",
         )
     return session
-
-
-@router.post("/connect/shoonya", dependencies=[Depends(require_admin)])
-async def connect_shoonya_market_feed(
-    payload: ShoonyaMarketConnectRequest,
-    db: DbSession,
-) -> dict[str, object]:
-    session = await _active_session(db, "SHOONYA")
-    try:
-        token = await load_active_broker_token(
-            db, "SHOONYA", session.broker_user_id
-        )
-        if token is None:
-            raise HTTPException(status_code=401, detail="Shoonya session expired")
-        await market_feed_manager.start_shoonya(
-            user_id=session.broker_user_id,
-            account_id=session.account_id or session.broker_user_id,
-            access_token=token.get_secret_value(),
-            subscriptions=payload.subscriptions,
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(
-            status_code=503, detail="Shoonya market feed could not be started"
-        ) from exc
-    return market_feed_manager.status()
 
 
 @router.post("/connect/zerodha", dependencies=[Depends(require_admin)])
@@ -85,7 +54,7 @@ async def connect_zerodha_market_feed(
     payload: ZerodhaMarketConnectRequest,
     db: DbSession,
 ) -> dict[str, object]:
-    session = await _active_session(db, "ZERODHA")
+    session = await _active_zerodha_session(db)
     settings = get_settings()
     if not settings.zerodha_api_key:
         raise HTTPException(status_code=503, detail="Zerodha API key is not configured")
