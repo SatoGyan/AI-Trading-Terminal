@@ -71,6 +71,20 @@ def _tick_is_fresh(tick: MarketTick, now: datetime) -> bool:
     return -2 <= age <= FRESH_TICK_SECONDS and tick.last_price > 0
 
 
+def rank_top_movers(
+    ticks_by_underlying: dict[str, MarketTick], limit: int = 20
+) -> tuple[list[tuple[str, MarketTick]], list[tuple[str, MarketTick]]]:
+    if limit < 1:
+        raise ValueError("Top mover limit must be positive")
+    ranked = sorted(
+        ticks_by_underlying.items(),
+        key=lambda item: (item[1].change_percent, item[0]),
+    )
+    losers = ranked[:limit]
+    gainers = list(reversed(ranked[-limit:]))
+    return gainers, losers
+
+
 def _round_to_tick(price: Decimal, tick_size: Decimal) -> Decimal:
     if tick_size <= 0:
         raise ValueError("Option tick size must be positive")
@@ -333,12 +347,7 @@ class StrategyAutomationManager:
             await db.commit()
             return
 
-        ranked = sorted(
-            ticks_by_underlying.items(),
-            key=lambda item: item[1].change_percent,
-        )
-        losers = ranked[:20]
-        gainers = list(reversed(ranked[-20:]))
+        gainers, losers = rank_top_movers(ticks_by_underlying, limit=20)
         state.top_gainers = [
             {
                 "symbol": symbol,
