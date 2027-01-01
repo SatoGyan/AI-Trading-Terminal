@@ -223,6 +223,13 @@ class MarketFeedManager:
             **base.model_dump(mode="json"),
             "broker": self._broker,
             "subscriptions": len(self._symbols),
+            # These are public instrument identifiers, not credentials. Returning
+            # them lets the dashboard restore the active broker form after reload.
+            "subscription_mappings": [
+                {"token": token, "symbol": symbol}
+                for token, symbol in sorted(self._zerodha_token_symbols.items())
+            ],
+            "shoonya_subscriptions": list(self._shoonya_subscriptions),
             "task_running": self._task is not None and not self._task.done(),
             "paper_worker_running": (
                 self._paper_worker_task is not None
