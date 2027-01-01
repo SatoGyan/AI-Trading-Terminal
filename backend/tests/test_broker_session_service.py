@@ -46,9 +46,9 @@ async def test_zerodha_oauth_state_is_one_time(db_session):
 
 
 @pytest.mark.asyncio
-async def test_unsupported_broker_oauth_state_is_rejected(db_session):
+async def test_unknown_broker_oauth_state_is_rejected(db_session):
     with pytest.raises(ValueError, match="Only Zerodha"):
-        await create_oauth_login_state(db_session, "SHOONYA", generate_oauth_state())
+        await create_oauth_login_state(db_session, "OTHER", generate_oauth_state())
 
 
 @pytest.mark.asyncio
