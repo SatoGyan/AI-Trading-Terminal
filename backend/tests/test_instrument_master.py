@@ -6,32 +6,9 @@ import pytest
 
 from app.instruments.service import (
     parse_instrument_master,
-    shoonya_default_feed_subscriptions,
-    zerodha_default_feed_mappings,
+    zerodha_default_index_mappings,
+    zerodha_fno_feed_mappings,
 )
-
-
-def test_parse_shoonya_pipe_delimited_option_master():
-    content = (
-        "Exchange|Token|LotSize|Symbol|TradingSymbol|Expiry|Instrument|"
-        "OptionType|StrikePrice|TickSize\n"
-        "NFO|123456|65|NIFTY|NIFTY27JAN26000CE|27-Jan-2027|OPTIDX|CE|26000|0.05\n"
-    )
-    rows = parse_instrument_master(
-        content,
-        "SHOONYA",
-        synced_at=datetime(2026, 12, 31, tzinfo=UTC),
-    )
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["exchange"] == "NFO"
-    assert row["token"] == 123456
-    assert row["underlying"] == "NIFTY"
-    assert row["trading_symbol"] == "NIFTY27JAN26000CE"
-    assert row["instrument_type"] == "CE"
-    assert row["expiry"].isoformat() == "2027-01-27"
-    assert row["strike"] == Decimal("26000")
-    assert row["lot_size"] == 65
 
 
 def test_parse_kite_csv_instrument_master():
@@ -49,6 +26,7 @@ def test_parse_kite_csv_instrument_master():
     assert row["segment"] == "NFO-OPT"
     assert row["underlying"] == "NIFTY"
     assert row["instrument_type"] == "CE"
+    assert row["expiry"].isoformat() == "2027-01-27"
     assert row["strike"] == Decimal("26000")
     assert row["lot_size"] == 65
 
@@ -58,7 +36,7 @@ def test_parse_kite_csv_accepts_long_underlying_names():
     content = (
         "instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,"
         "strike,tick_size,lot_size,instrument_type,segment,exchange\n"
-        f"5720579,22347,EXAMPLE,{long_name},10.0,,0,0.05,1,EQ,NSE-equity,NSE\n"
+        f"5720579,22347,EXAMPLE,{long_name},10.0,,0,0.05,1,EQ,NSE,NSE\n"
     )
     rows = parse_instrument_master(content, "ZERODHA")
     assert len(rows) == 1
@@ -66,19 +44,23 @@ def test_parse_kite_csv_accepts_long_underlying_names():
     assert len(rows[0]["underlying"]) > 40
 
 
-def test_instrument_master_rejects_unknown_provider_and_empty_content():
-    with pytest.raises(ValueError, match="Unsupported"):
-        parse_instrument_master("header\n", "OTHER")
+def test_instrument_master_rejects_non_zerodha_provider_and_empty_content():
+    with pytest.raises(ValueError, match="Only the Zerodha"):
+        parse_instrument_master("header\n", "SHOONYA")
     with pytest.raises(ValueError, match="empty"):
-        parse_instrument_master(" ", "SHOONYA")
+        parse_instrument_master(" ")
 
 
 def test_instrument_master_rejects_non_numeric_tokens_and_missing_headers():
-    content = "Exchange|Token|Symbol|TradingSymbol\nNFO|ABC|NIFTY|BAD\n"
+    content = (
+        "instrument_token,tradingsymbol,name,instrument_type,exchange\n"
+        "ABC,NIFTY,NIFTY,CE,NFO\n"
+    )
     with pytest.raises(ValueError, match="No valid"):
-        parse_instrument_master(content, "SHOONYA")
+        parse_instrument_master(content, "ZERODHA")
     with pytest.raises(ValueError, match="header"):
         parse_instrument_master("just text", "ZERODHA")
+
 
 def test_zerodha_default_feed_mappings_use_synced_nse_indices():
     rows = [
@@ -88,36 +70,44 @@ def test_zerodha_default_feed_mappings_use_synced_nse_indices():
         SimpleNamespace(
             exchange="NSE", segment="INDICES", trading_symbol="NIFTY 50", token=256265
         ),
-        # Do not accidentally subscribe an option contract as an index.
         SimpleNamespace(
             exchange="NFO", segment="NFO-OPT", trading_symbol="NIFTY27JANCE", token=111
         ),
     ]
-
-    assert zerodha_default_feed_mappings(rows) == [
+    assert zerodha_default_index_mappings(rows) == [
         {"token": 256265, "symbol": "NIFTY 50", "mapping": "256265:NIFTY 50"},
         {"token": 260105, "symbol": "NIFTY BANK", "mapping": "260105:NIFTY BANK"},
     ]
 
 
-def test_shoonya_default_feed_subscriptions_use_synced_nse_indices():
-    rows = [
-        SimpleNamespace(exchange="NSE", trading_symbol="BANKNIFTY", token=26009),
-        SimpleNamespace(exchange="NSE", trading_symbol="NIFTY", token=26000),
-        SimpleNamespace(exchange="NFO", trading_symbol="NIFTY", token=123456),
+def test_zerodha_fno_feed_mappings_cover_all_synced_underlyings():
+    index_rows = [
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY 50", token=256265
+        ),
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY BANK", token=260105
+        ),
     ]
+    equity_rows = [
+        SimpleNamespace(exchange="NSE", instrument_type="EQ", trading_symbol="INFY", token=408065),
+        SimpleNamespace(exchange="NSE", instrument_type="EQ", trading_symbol="RELIANCE", token=738561),
+    ]
+    mappings, missing = zerodha_fno_feed_mappings(
+        index_rows, equity_rows, {"NIFTY", "BANKNIFTY", "INFY", "RELIANCE", "MISSING"}
+    )
+    assert [item["token"] for item in mappings] == [256265, 260105, 408065, 738561]
+    assert missing == ["MISSING"]
 
-    assert shoonya_default_feed_subscriptions(rows) == [
-        {
-            "token": 26000,
-            "symbol": "NIFTY",
-            "subscription": "NSE|26000",
-            "underlying": "NIFTY",
-        },
-        {
-            "token": 26009,
-            "symbol": "BANKNIFTY",
-            "subscription": "NSE|26009",
-            "underlying": "BANKNIFTY",
-        },
+
+def test_zerodha_fno_feed_mapping_does_not_use_non_equity_rows():
+    index_rows = []
+    equity_rows = [
+        SimpleNamespace(exchange="NSE", instrument_type="INDEX", trading_symbol="INFY", token=1),
+        SimpleNamespace(exchange="NFO", instrument_type="EQ", trading_symbol="RELIANCE", token=2),
     ]
+    mappings, missing = zerodha_fno_feed_mappings(
+        index_rows, equity_rows, {"INFY", "RELIANCE"}
+    )
+    assert mappings == []
+    assert missing == ["INFY", "RELIANCE"]
