@@ -16,7 +16,11 @@ from app.instruments.schemas import (
     InstrumentSearchResponse,
     InstrumentSyncResponse,
 )
-from app.instruments.service import sync_instrument_master, zerodha_default_feed_mappings
+from app.instruments.service import (
+    shoonya_default_feed_subscriptions,
+    sync_instrument_master,
+    zerodha_default_feed_mappings,
+)
 from app.services.broker_session_service import load_active_broker_token
 
 logger = logging.getLogger(__name__)
@@ -131,14 +135,30 @@ async def get_instrument_feed_defaults(
             ),
         }
 
+    result = await db.execute(
+        select(Instrument).where(
+            Instrument.source == "SHOONYA",
+            Instrument.exchange == "NSE",
+            Instrument.trading_symbol.in_(
+                ("NIFTY", "NIFTY 50", "NIFTY50", "BANKNIFTY", "NIFTY BANK")
+            ),
+        )
+    )
+    subscriptions = shoonya_default_feed_subscriptions(list(result.scalars().all()))
+    missing = [
+        underlying
+        for underlying in ("NIFTY", "BANKNIFTY")
+        if underlying not in {item["underlying"] for item in subscriptions}
+    ]
     return {
         "source": "SHOONYA",
-        "items": [],
-        "missing": ["NIFTY", "BANKNIFTY"],
-        "ready": False,
+        "items": subscriptions,
+        "missing": missing,
+        "ready": not missing,
         "message": (
-            "Shoonya index subscriptions depend on the exchange-token rows in its "
-            "synced NSE master. Select an existing active Shoonya feed to restore them."
+            "Default Shoonya index subscriptions loaded from the synced NSE master."
+            if not missing
+            else "Some Shoonya index tokens are missing. Sync Shoonya Instrument Master."
         ),
     }
 
