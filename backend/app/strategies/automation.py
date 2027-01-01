@@ -330,10 +330,12 @@ class StrategyAutomationManager:
             return
 
         snapshot = market_data_engine.snapshot()
+        fresh_ticks = [
+            tick for tick in snapshot.items
+            if tick.source == "ZERODHA" and _tick_is_fresh(tick, now)
+        ]
         ticks_by_underlying: dict[str, MarketTick] = {}
-        for tick in snapshot.items:
-            if tick.source != "ZERODHA" or not _tick_is_fresh(tick, now):
-                continue
+        for tick in fresh_ticks:
             key = "".join(ch for ch in tick.symbol.upper() if ch.isalnum())
             underlying = symbol_to_underlying.get(key)
             if underlying is not None:
@@ -395,9 +397,9 @@ class StrategyAutomationManager:
                 outcomes.append("SCAN_ERROR")
                 await db.commit()
 
-        await self._process_waiting_signals(
-            db, source, list(ticks_by_underlying.values()), now
-        )
+        # Keep the full live snapshot here: pending records match option symbols,
+        # not the NSE cash/index ticks used for the top-mover ranking.
+        await self._process_waiting_signals(db, source, fresh_ticks, now)
         state = await get_or_create_state(db)
         if "SIGNAL_CREATED" in outcomes:
             state.last_scan_reason = "SIGNAL_CREATED_WAITING_FOR_OPTION_PREMIUM"
