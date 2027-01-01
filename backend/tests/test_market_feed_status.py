@@ -16,8 +16,8 @@ def test_market_feed_status_exposes_zerodha_token_mappings_after_refresh():
     assert status["broker"] == "ZERODHA"
     assert status["subscriptions"] == 3
     assert status["subscription_mappings"] == [
-        {"token": 260105, "symbol": "NIFTY BANK"},
         {"token": 256265, "symbol": "NIFTY 50"},
+        {"token": 260105, "symbol": "NIFTY BANK"},
         {"token": 11242242, "symbol": "NIFTY2710523350CE"},
     ]
 
