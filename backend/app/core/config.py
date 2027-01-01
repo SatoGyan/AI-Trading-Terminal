@@ -65,7 +65,9 @@ class Settings(BaseSettings):
                 "use PAPER with LIVE_TRADING_ENABLED=false"
             )
         if self.default_execution_broker != "NONE":
-            raise ValueError("DEFAULT_EXECUTION_BROKER must remain NONE until live execution exists")
+            raise ValueError(
+                "DEFAULT_EXECUTION_BROKER must remain NONE until live execution exists"
+            )
         return self
 
 
