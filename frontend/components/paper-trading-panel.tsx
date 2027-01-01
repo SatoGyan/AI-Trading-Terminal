@@ -20,7 +20,7 @@ type Summary = {
 
 type Trade = {
   id: string;
-  source: "SHOONYA" | "ZERODHA" | "SIMULATED";
+  source: "ZERODHA" | "SIMULATED";
   symbol: string;
   underlying: string;
   side: "BUY_CE" | "BUY_PE";
@@ -41,7 +41,7 @@ type Trade = {
 };
 
 type Instrument = {
-  source: "SHOONYA" | "ZERODHA";
+  source: "ZERODHA";
   exchange: string;
   token: number;
   trading_symbol: string;
@@ -192,9 +192,7 @@ export function PaperTradingPanel() {
     const selected = instruments.find((item) => String(item.token) === token);
     if (!selected) return;
     setSymbol(
-      selected.source === "SHOONYA"
-        ? `${selected.exchange}:${selected.token}`
-        : selected.trading_symbol,
+      selected.trading_symbol,
     );
     setInstrumentToken(String(selected.token));
     setLotSize(String(selected.lot_size));
@@ -314,7 +312,7 @@ export function PaperTradingPanel() {
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <Field label="Market data source">
               <select value={source} onChange={(e) => setSource(e.target.value as Trade["source"])} className="field">
-                <option value="SIMULATED">SIMULATED</option><option value="SHOONYA">SHOONYA</option><option value="ZERODHA">ZERODHA</option>
+                <option value="SIMULATED">SIMULATED</option><option value="ZERODHA">ZERODHA</option>
               </select>
             </Field>
             <Field label="Underlying">
@@ -407,7 +405,7 @@ export function PaperTradingPanel() {
           {instrumentMessage && source === "SIMULATED" && (
             <p className="muted mt-2 text-[11px]">{instrumentMessage}</p>
           )}
-          <p className="muted mt-3 text-[11px]">SL/Target here are option-premium prices, not underlying index levels. Enter the exact live feed symbol (Shoonya is normalized as EXCHANGE:TOKEN). Lot size must come from the current contract master.</p>
+          <p className="muted mt-3 text-[11px]">SL/Target here are option-premium prices, not underlying index levels. Enter the exact live feed symbol (Zerodha option symbol must match the subscribed Kite instrument). Lot size must come from the current contract master.</p>
           <button disabled={working} className="mt-4 w-full rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-semibold text-slate-950 disabled:opacity-50">
             {working ? "Processing..." : "Open PAPER Trade"}
           </button>
