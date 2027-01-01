@@ -45,21 +45,22 @@ def zerodha_default_feed_mappings(rows) -> list[dict[str, int | str]]:
     ]
 
 
+def _instrument_symbol_key(value: str) -> str:
+    return "".join(character for character in value.upper() if character.isalnum())
+
+
 def shoonya_default_feed_subscriptions(rows) -> list[dict[str, int | str]]:
     """Build Shoonya NSE index subscriptions using rows in its synced master."""
     normalized = {
-        "".join(character for character in row.trading_symbol.upper() if character.isalnum()): row
+        _instrument_symbol_key(row.trading_symbol): row
         for row in rows
         if row.exchange.upper() == "NSE" and row.token > 0
     }
     result: list[dict[str, int | str]] = []
     for underlying, aliases in SHOONYA_DEFAULT_INDEX_ALIASES:
         selected = next(
-            (
-                normalized["".join(character for character in alias if character.isalnum())]
-                for alias in aliases
-                if "".join(character for character in alias if character.isalnum()) in normalized
-            ),
+            (normalized[_instrument_symbol_key(alias)] for alias in aliases
+             if _instrument_symbol_key(alias) in normalized),
             None,
         )
         if selected is not None:
