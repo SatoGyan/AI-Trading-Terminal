@@ -48,6 +48,7 @@ def zerodha_default_index_mappings(rows) -> list[dict[str, int | str]]:
                 "token": row.token,
                 "symbol": row.trading_symbol,
                 "mapping": f"{row.token}:{row.trading_symbol}",
+                "underlying": "NIFTY" if default_symbol == "NIFTY 50" else "BANKNIFTY",
             })
     return mappings
 
