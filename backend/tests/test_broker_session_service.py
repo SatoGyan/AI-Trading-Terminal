@@ -34,14 +34,11 @@ async def db_session():
 
 
 @pytest.mark.asyncio
-async def test_oauth_state_is_broker_scoped_and_one_time(db_session):
+async def test_zerodha_oauth_state_is_one_time(db_session):
     state = generate_oauth_state()
-    state_id = await create_oauth_login_state(db_session, "SHOONYA", state)
-
+    state_id = await create_oauth_login_state(db_session, "ZERODHA", state)
+    assert await consume_oauth_login_state(db_session, "ZERODHA", state)
     assert not await consume_oauth_login_state(db_session, "ZERODHA", state)
-    assert await consume_oauth_login_state(db_session, "SHOONYA", state)
-    assert not await consume_oauth_login_state(db_session, "SHOONYA", state)
-
     row = await db_session.get(OAuthLoginState, state_id)
     if row is not None:
         await db_session.delete(row)
@@ -49,14 +46,17 @@ async def test_oauth_state_is_broker_scoped_and_one_time(db_session):
 
 
 @pytest.mark.asyncio
+async def test_unsupported_broker_oauth_state_is_rejected(db_session):
+    with pytest.raises(ValueError, match="Only Zerodha"):
+        await create_oauth_login_state(db_session, "SHOONYA", generate_oauth_state())
+
+
+@pytest.mark.asyncio
 async def test_expired_oauth_state_cannot_be_consumed(db_session):
     state = generate_oauth_state()
     state_id = await create_oauth_login_state(db_session, "ZERODHA", state)
     future = datetime.now(UTC) + timedelta(minutes=20)
-
-    assert not await consume_oauth_login_state(
-        db_session, "ZERODHA", state, now=future
-    )
+    assert not await consume_oauth_login_state(db_session, "ZERODHA", state, now=future)
     row = await db_session.get(OAuthLoginState, state_id)
     if row is not None:
         await db_session.delete(row)
@@ -68,26 +68,24 @@ async def test_broker_session_token_is_encrypted_and_expires(db_session):
     user_id = f"TEST-{uuid4()}"
     vault = TokenVault(Fernet.generate_key().decode())
     grant = BrokerSessionGrant(
-        broker=BrokerName.SHOONYA,
+        broker=BrokerName.ZERODHA,
         broker_user_id=user_id,
         account_id=f"ACT-{user_id}",
         access_token=SecretStr("test-access-token"),
         expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
     session_id = await persist_broker_session(db_session, grant, vault=vault)
-
     row = await db_session.get(BrokerSession, session_id)
     assert row is not None
     assert row.encrypted_access_token != "test-access-token"
-    loaded = await load_active_broker_token(
-        db_session, "SHOONYA", user_id, vault=vault
-    )
+
+    loaded = await load_active_broker_token(db_session, "ZERODHA", user_id, vault=vault)
     assert loaded is not None
     assert loaded.get_secret_value() == "test-access-token"
 
     expired = await load_active_broker_token(
         db_session,
-        "SHOONYA",
+        "ZERODHA",
         user_id,
         vault=vault,
         now=datetime.now(UTC) + timedelta(minutes=10),
