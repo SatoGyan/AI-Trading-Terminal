@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 class MarketFeedManager:
-    """Owns one feed, dynamic subscriptions and an isolated PAPER tick worker."""
+    """Owns the single Zerodha feed and an isolated PAPER tick worker."""
 
     def __init__(self) -> None:
         self._task: asyncio.Task[None] | None = None
@@ -25,9 +25,7 @@ class MarketFeedManager:
         self._session_factory: async_sessionmaker | None = None
         self._dropped_paper_ticks = 0
         self._zerodha_token_symbols: dict[int, str] = {}
-        self._shoonya_subscriptions: list[str] = []
         self._zerodha_subscription_updates: asyncio.Queue[dict[int, str]] | None = None
-        self._shoonya_subscription_updates: asyncio.Queue[list[str]] | None = None
 
     async def start(self) -> None:
         if self._paper_worker_task and not self._paper_worker_task.done():
@@ -87,9 +85,7 @@ class MarketFeedManager:
         self._broker = None
         self._symbols = []
         self._zerodha_token_symbols = {}
-        self._shoonya_subscriptions = []
         self._zerodha_subscription_updates = None
-        self._shoonya_subscription_updates = None
         await market_data_engine.stop()
         market_data_engine.disable()
 
@@ -122,39 +118,18 @@ class MarketFeedManager:
             return
         error = task.exception()
         if error is not None:
-            logger.error("Market feed task failed: %s", error)
+            logger.error("Zerodha market feed task failed: %s", error)
             market_data_engine.set_connection_state("ERROR")
-
-    async def start_shoonya(
-        self, user_id: str, account_id: str, access_token: str, subscriptions: list[str]
-    ) -> None:
-        from app.brokers.shoonya.market_data import ShoonyaMarketFeed
-
-        async with self._lock:
-            await self._stop_locked()
-            market_data_engine.prepare_live_feed("SHOONYA")
-            self._broker = "SHOONYA"
-            self._shoonya_subscriptions = list(dict.fromkeys(subscriptions))
-            self._symbols = list(self._shoonya_subscriptions)
-            self._shoonya_subscription_updates = asyncio.Queue()
-            self._stop_event = asyncio.Event()
-            feed = ShoonyaMarketFeed(user_id, account_id, access_token)
-            self._task = asyncio.create_task(
-                feed.run(
-                    self._shoonya_subscriptions,
-                    self._on_tick,
-                    self._stop_event,
-                    self._on_state,
-                    self._shoonya_subscription_updates,
-                ),
-                name="shoonya-market-feed",
-            )
-            self._task.add_done_callback(self._on_task_done)
 
     async def start_zerodha(
         self, api_key: str, access_token: str, token_symbols: dict[int, str]
     ) -> None:
         from app.brokers.zerodha.market_data import ZerodhaMarketFeed
+
+        if not token_symbols:
+            raise ValueError("At least one Zerodha instrument token is required")
+        if len(token_symbols) > 3000:
+            raise ValueError("Kite supports at most 3000 instrument tokens per connection")
 
         async with self._lock:
             await self._stop_locked()
@@ -180,35 +155,23 @@ class MarketFeedManager:
     async def subscribe_instrument(
         self, source: str, exchange: str, token: int, trading_symbol: str
     ) -> bool:
-        """Add an option token to the active broker socket without restarting it."""
-        async with self._lock:
-            provider = source.strip().upper()
-            if self._broker != provider or self._task is None or self._task.done():
-                return False
-            if provider == "ZERODHA":
-                if token in self._zerodha_token_symbols:
-                    return True
-                if len(self._zerodha_token_symbols) >= 3000:
-                    raise ValueError("Kite WebSocket subscription limit of 3000 reached")
-                self._zerodha_token_symbols[token] = trading_symbol
-                if self._zerodha_subscription_updates is None:
-                    raise RuntimeError("Zerodha subscription channel is unavailable")
-                self._zerodha_subscription_updates.put_nowait({token: trading_symbol})
-                self._symbols.append(trading_symbol)
-                return True
-            if provider == "SHOONYA":
-                subscription = f"{exchange}|{token}"
-                if subscription in self._shoonya_subscriptions:
-                    return True
-                if len(self._shoonya_subscriptions) >= 250:
-                    raise ValueError("Shoonya WebSocket subscription limit of 250 reached")
-                self._shoonya_subscriptions.append(subscription)
-                if self._shoonya_subscription_updates is None:
-                    raise RuntimeError("Shoonya subscription channel is unavailable")
-                self._shoonya_subscription_updates.put_nowait([subscription])
-                self._symbols.append(subscription)
-                return True
+        """Add a newly selected option token to the active Kite socket."""
+        del exchange
+        if source.strip().upper() != "ZERODHA":
             return False
+        async with self._lock:
+            if self._broker != "ZERODHA" or self._task is None or self._task.done():
+                return False
+            if token in self._zerodha_token_symbols:
+                return True
+            if len(self._zerodha_token_symbols) >= 3000:
+                raise ValueError("Kite WebSocket subscription limit of 3000 reached")
+            self._zerodha_token_symbols[token] = trading_symbol
+            if self._zerodha_subscription_updates is None:
+                raise RuntimeError("Zerodha subscription channel is unavailable")
+            self._zerodha_subscription_updates.put_nowait({token: trading_symbol})
+            self._symbols.append(trading_symbol)
+            return True
 
     def status(self) -> dict[str, object]:
         base = market_data_engine.status()
@@ -223,13 +186,10 @@ class MarketFeedManager:
             **base.model_dump(mode="json"),
             "broker": self._broker,
             "subscriptions": len(self._symbols),
-            # These are public instrument identifiers, not credentials. Returning
-            # them lets the dashboard restore the active broker form after reload.
             "subscription_mappings": [
                 {"token": token, "symbol": symbol}
                 for token, symbol in sorted(self._zerodha_token_symbols.items())
             ],
-            "shoonya_subscriptions": list(self._shoonya_subscriptions),
             "task_running": self._task is not None and not self._task.done(),
             "paper_worker_running": (
                 self._paper_worker_task is not None
