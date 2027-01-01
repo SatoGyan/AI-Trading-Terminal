@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
+import pytest
+
 from app.market_data.schemas import MarketTick
 from app.strategies.automation import (
     _round_to_tick,
@@ -59,6 +61,7 @@ def test_option_exit_prices_round_to_contract_tick_size():
     assert _round_to_tick(Decimal("80.123"), Decimal("0.05")) == Decimal("80.10")
     assert _round_to_tick(Decimal("140.128"), Decimal("0.05")) == Decimal("140.15")
 
+
 def test_top_mover_ranking_returns_twenty_highest_and_lowest_percent_changes():
     ticks = {}
     for index in range(40):
@@ -85,7 +88,5 @@ def test_top_mover_ranking_returns_twenty_highest_and_lowest_percent_changes():
 
 
 def test_top_mover_ranking_rejects_non_positive_limit():
-    import pytest
-
     with pytest.raises(ValueError, match="positive"):
         rank_top_movers({}, limit=0)
