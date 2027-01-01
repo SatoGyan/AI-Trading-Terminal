@@ -46,7 +46,7 @@ export default async function DashboardPage() {
       <AIAdvisoryPanel />
       <PaperTradingPanel />
 
-      <footer className="muted mt-8 flex items-center gap-2 text-xs"><Wallet size={14}/> Local-first development · Synthetic data only · Live trading disabled.</footer>
+      <footer className="muted mt-8 flex items-center gap-2 text-xs"><Wallet size={14}/> Local-first development · Zerodha feed when connected · PAPER-only · Live orders disabled.</footer>
     </section>
   </main>;
 }
