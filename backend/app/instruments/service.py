@@ -12,20 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.instrument import Instrument
 
-SHOONYA_MASTER_URLS = {
-    "NSE": "https://api.shoonya.com/NSE_symbols.txt.zip",
-    "NFO": "https://api.shoonya.com/NFO_symbols.txt.zip",
-}
 KITE_MASTER_URL = "https://api.kite.trade/instruments"
 ZERODHA_DEFAULT_INDEX_SYMBOLS = ("NIFTY 50", "NIFTY BANK")
-SHOONYA_DEFAULT_INDEX_ALIASES = (
-    ("NIFTY", ("NIFTY", "NIFTY 50", "NIFTY50")),
-    ("BANKNIFTY", ("BANKNIFTY", "NIFTY BANK")),
-)
+INDEX_UNDERLYINGS = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
 
 
-def zerodha_default_feed_mappings(rows) -> list[dict[str, int | str]]:
-    """Build default Kite index subscriptions from synced NSE index rows."""
+def zerodha_default_index_mappings(rows) -> list[dict[str, int | str]]:
+    """Build default Kite index subscriptions from the synced NSE index rows."""
     by_symbol = {
         row.trading_symbol.upper(): row
         for row in rows
@@ -45,34 +38,47 @@ def zerodha_default_feed_mappings(rows) -> list[dict[str, int | str]]:
     ]
 
 
-def _instrument_symbol_key(value: str) -> str:
-    return "".join(character for character in value.upper() if character.isalnum())
-
-
-def shoonya_default_feed_subscriptions(rows) -> list[dict[str, int | str]]:
-    """Build Shoonya NSE index subscriptions using rows in its synced master."""
-    normalized = {
-        _instrument_symbol_key(row.trading_symbol): row
-        for row in rows
-        if row.exchange.upper() == "NSE" and row.token > 0
+def zerodha_fno_feed_mappings(
+    index_rows,
+    equity_rows,
+    fno_underlyings: set[str],
+) -> tuple[list[dict[str, int | str]], list[str]]:
+    """Build one Kite subscription list for index feeds and the synced F&O equity universe."""
+    mappings = zerodha_default_index_mappings(index_rows)
+    by_symbol = {
+        row.trading_symbol.upper(): row
+        for row in equity_rows
+        if row.exchange.upper() == "NSE"
+        and row.instrument_type.upper() == "EQ"
+        and row.token > 0
     }
-    result: list[dict[str, int | str]] = []
-    for underlying, aliases in SHOONYA_DEFAULT_INDEX_ALIASES:
-        selected = next(
-            (normalized[_instrument_symbol_key(alias)] for alias in aliases
-             if _instrument_symbol_key(alias) in normalized),
-            None,
+    mapped: set[str] = set()
+    used_tokens = {int(item["token"]) for item in mappings}
+
+    for underlying in sorted(fno_underlyings):
+        name = underlying.strip().upper()
+        if not name or name in INDEX_UNDERLYINGS:
+            continue
+        row = by_symbol.get(name)
+        if row is None:
+            continue
+        if row.token in used_tokens:
+            mapped.add(name)
+            continue
+        mappings.append(
+            {
+                "token": row.token,
+                "symbol": row.trading_symbol,
+                "mapping": f"{row.token}:{row.trading_symbol}",
+                "underlying": name,
+            }
         )
-        if selected is not None:
-            result.append(
-                {
-                    "token": selected.token,
-                    "symbol": selected.trading_symbol,
-                    "subscription": f"NSE|{selected.token}",
-                    "underlying": underlying,
-                }
-            )
-    return result
+        used_tokens.add(row.token)
+        mapped.add(name)
+
+    expected = {item for item in fno_underlyings if item.upper() not in INDEX_UNDERLYINGS}
+    missing = sorted(expected - mapped)
+    return mappings, missing
 
 
 def _normalized_row(row: dict[str, str]) -> dict[str, str]:
