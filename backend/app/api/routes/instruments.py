@@ -16,7 +16,7 @@ from app.instruments.schemas import (
     InstrumentSearchResponse,
     InstrumentSyncResponse,
 )
-from app.instruments.service import sync_instrument_master
+from app.instruments.service import sync_instrument_master, zerodha_default_feed_mappings
 from app.services.broker_session_service import load_active_broker_token
 
 logger = logging.getLogger(__name__)
@@ -94,6 +94,53 @@ async def search_instruments(
         items=[InstrumentSearchItem.model_validate(row) for row in rows],
         total=total,
     )
+
+
+@router.get(
+    "/feed-defaults",
+    dependencies=[Depends(require_admin)],
+)
+async def get_instrument_feed_defaults(
+    db: DbSession,
+    source: Literal["SHOONYA", "ZERODHA"] = Query(...),
+) -> dict[str, object]:
+    if source == "ZERODHA":
+        result = await db.execute(
+            select(Instrument).where(
+                Instrument.source == "ZERODHA",
+                Instrument.exchange == "NSE",
+                Instrument.segment == "INDICES",
+                Instrument.trading_symbol.in_(("NIFTY 50", "NIFTY BANK")),
+            )
+        )
+        mappings = zerodha_default_feed_mappings(list(result.scalars().all()))
+        missing = [
+            symbol
+            for symbol in ("NIFTY 50", "NIFTY BANK")
+            if symbol not in {item["symbol"] for item in mappings}
+        ]
+        return {
+            "source": "ZERODHA",
+            "items": mappings,
+            "missing": missing,
+            "ready": not missing,
+            "message": (
+                "Default Kite index tokens loaded from the synced instrument master."
+                if not missing
+                else "Some Kite index tokens are missing. Sync Zerodha Instrument Master."
+            ),
+        }
+
+    return {
+        "source": "SHOONYA",
+        "items": [],
+        "missing": ["NIFTY", "BANKNIFTY"],
+        "ready": False,
+        "message": (
+            "Shoonya index subscriptions depend on the exchange-token rows in its "
+            "synced NSE master. Select an existing active Shoonya feed to restore them."
+        ),
+    }
 
 
 @router.post(
