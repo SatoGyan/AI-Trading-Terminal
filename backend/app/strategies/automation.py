@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import get_settings
+from app.instruments.service import INDEX_SYMBOL_ALIASES, INDEX_UNDERLYINGS
 from app.db.models.instrument import Instrument
 from app.db.models.strategy_automation import StrategyAutomationState
 from app.db.models.strategy_signal import StrategySignalRecord
@@ -233,36 +234,58 @@ class StrategyAutomationManager:
             await db.commit()
             return
 
-        requested_symbols = set(fno_underlyings) | {"NIFTY 50", "NIFTY BANK"}
-        spot_result = await db.execute(
+        equity_underlyings = fno_underlyings - INDEX_UNDERLYINGS
+        equity_result = await db.execute(
             select(Instrument).where(
                 Instrument.source == "ZERODHA",
                 Instrument.exchange == "NSE",
-                Instrument.trading_symbol.in_(requested_symbols),
+                Instrument.instrument_type == "EQ",
+                Instrument.trading_symbol.in_(equity_underlyings or {"__NO_MATCH__"}),
             )
         )
-        spot_rows = list(spot_result.scalars().all())
+        equity_rows = list(equity_result.scalars().all())
+        index_result = await db.execute(
+            select(Instrument).where(
+                Instrument.source == "ZERODHA",
+                Instrument.exchange == "NSE",
+                Instrument.segment == "INDICES",
+            )
+        )
+        index_rows = list(index_result.scalars().all())
+
         spot_by_underlying: dict[str, Instrument] = {}
         symbol_to_underlying: dict[str, str] = {}
-        for row in spot_rows:
+        for row in equity_rows:
             symbol_key = "".join(ch for ch in row.trading_symbol.upper() if ch.isalnum())
-            if symbol_key == "NIFTY50":
-                underlying = "NIFTY"
-            elif symbol_key in {"NIFTYBANK", "BANKNIFTY"}:
-                underlying = "BANKNIFTY"
-            elif symbol_key in fno_underlyings:
-                underlying = symbol_key
-            else:
-                continue
-            spot_by_underlying[underlying] = row
-            symbol_to_underlying[symbol_key] = underlying
+            if symbol_key in equity_underlyings:
+                spot_by_underlying[symbol_key] = row
+                symbol_to_underlying[symbol_key] = symbol_key
 
-        if not spot_by_underlying:
-            state.status = "WAITING_FOR_INSTRUMENT_MASTER"
-            state.last_scan_reason = "NO_NSE_SPOT_ROWS_FOR_FNO_UNIVERSE"
-            state.last_error = "Sync the latest Zerodha NSE and NFO instrument master"
+        index_alias_lookup = {
+            "".join(ch for alias in aliases for ch in alias.upper() if ch.isalnum()): underlying
+            for underlying, aliases in INDEX_SYMBOL_ALIASES.items()
+        }
+        for row in index_rows:
+            symbol_key = "".join(ch for ch in row.trading_symbol.upper() if ch.isalnum())
+            underlying = index_alias_lookup.get(symbol_key)
+            if underlying and underlying in fno_underlyings:
+                spot_by_underlying[underlying] = row
+                symbol_to_underlying[symbol_key] = underlying
+
+        missing_spot_underlyings = sorted(fno_underlyings - set(spot_by_underlying))
+        if missing_spot_underlyings:
+            state.status = "WAITING_FOR_SPOT_INSTRUMENT_MAPPING"
+            state.last_scan_reason = "MISSING_NSE_SPOT_OR_INDEX_INSTRUMENTS"
+            state.last_error = (
+                f"{len(missing_spot_underlyings)} F&O underlyings are missing an NSE spot/index "
+                f"mapping: {', '.join(missing_spot_underlyings[:10])}"
+            )
+            state.fresh_fno_ticks = 0
+            state.top_gainers = []
+            state.top_losers = []
             await db.commit()
             return
+
 
         active_mappings = {
             int(item["token"]): str(item["symbol"])
