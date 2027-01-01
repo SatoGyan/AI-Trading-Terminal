@@ -81,6 +81,8 @@ export function MarketOverview() {
   const [zerodhaTokens, setZerodhaTokens] = useState("");
   const [mappingLoading, setMappingLoading] = useState(false);
   const [mappingNotice, setMappingNotice] = useState<string | null>(null);
+  const [mappingReady, setMappingReady] = useState(false);
+  const [mappingCoverage, setMappingCoverage] = useState("Not loaded");
 
   const refresh = useCallback(async () => {
     try {
@@ -122,14 +124,24 @@ export function MarketOverview() {
         throw new Error(body.detail ?? "Could not load Zerodha F&O instrument mappings");
       }
       const defaults = (body.items ?? []) as ProviderDefaultItem[];
+      setMappingReady(Boolean(body.ready));
+      setMappingCoverage(
+        `${body.mapped_fno_count ?? 0}/${body.fno_universe_count ?? 0} F&O underlyings mapped`,
+      );
       setZerodhaTokens((current) =>
         mergeZerodhaMappings(
           current,
           defaults.map((item) => ({ token: item.token, symbol: item.symbol })),
         ),
       );
-      setMappingNotice(body.message ?? "Zerodha feed mappings loaded from the synced master.");
+      const missing = (body.missing_fno_underlyings ?? []) as string[];
+      setMappingNotice(
+        missing.length
+          ? `${body.message ?? "Some F&O token mappings are missing."} Missing: ${missing.slice(0, 12).join(", ")}${missing.length > 12 ? "…" : ""}`
+          : body.message ?? "Zerodha feed mappings loaded from the synced master.",
+      );
     } catch (err) {
+      setMappingReady(false);
       setMappingNotice(err instanceof Error ? err.message : "Could not load Zerodha tokens");
     } finally {
       setMappingLoading(false);
@@ -316,7 +328,7 @@ export function MarketOverview() {
           </label>
         </div>
         <p className="muted mt-2 text-[11px]">
-          {status?.subscriptions ?? 0} active subscriptions. The default list includes NIFTY 50, NIFTY BANK and NSE cash symbols for current NFO option underlyings. Custom mappings may be added when required.
+          {status?.subscriptions ?? 0} active subscriptions · {mappingCoverage}. The list includes NIFTY 50, NIFTY BANK and NSE cash/index tokens for current NFO option underlyings.
         </p>
         {mappingNotice && (
           <p className="mt-2 rounded-lg border border-cyan-900 bg-cyan-950/30 p-2 text-[11px] text-cyan-200">
@@ -331,8 +343,8 @@ export function MarketOverview() {
           >
             {mappingLoading ? "Loading..." : "Refresh F&O Tokens"}
           </button>
-          <button onClick={() => void connectLiveFeed()} disabled={working || mappingLoading || !zerodhaTokens.trim()} className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50">
-            {working ? "Please wait..." : "Connect Zerodha Live Feed"}
+          <button onClick={() => void connectLiveFeed()} disabled={working || mappingLoading || !zerodhaTokens.trim() || !mappingReady} className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-semibold text-slate-950 disabled:opacity-50">
+            {working ? "Please wait..." : mappingReady ? "Connect Zerodha Live Feed" : "Complete F&O Mapping First"}
           </button>
         </div>
       </div>
