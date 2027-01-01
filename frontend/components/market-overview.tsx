@@ -122,14 +122,10 @@ export function MarketOverview() {
         throw new Error(body.detail ?? "Could not load Zerodha F&O instrument mappings");
       }
       const defaults = (body.items ?? []) as ProviderDefaultItem[];
-      const active = status?.broker === "ZERODHA" ? status.subscription_mappings ?? [] : [];
       setZerodhaTokens((current) =>
         mergeZerodhaMappings(
           current,
-          [
-            ...defaults.map((item) => ({ token: item.token, symbol: item.symbol })),
-            ...active,
-          ],
+          defaults.map((item) => ({ token: item.token, symbol: item.symbol })),
         ),
       );
       setMappingNotice(body.message ?? "Zerodha feed mappings loaded from the synced master.");
@@ -138,7 +134,7 @@ export function MarketOverview() {
     } finally {
       setMappingLoading(false);
     }
-  }, [status]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -153,7 +149,7 @@ export function MarketOverview() {
     setNotice(null);
     try {
       if (!zerodhaTokens.trim()) {
-        await loadDefaultMappings();
+        throw new Error("Zerodha token list is empty. Sync the instrument master and refresh F&O tokens first.");
       }
       const tokenSymbols: Record<number, string> = {};
       for (const row of zerodhaTokens.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean)) {
@@ -256,7 +252,13 @@ export function MarketOverview() {
 
       {!error && snapshot?.items.length ? (
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {snapshot.items.map((tick) => (
+          {snapshot.items
+            .filter((tick) => {
+              const key = tick.symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
+              return key === "NIFTY50" || key === "NIFTYBANK" || key.endsWith("CE") || key.endsWith("PE");
+            })
+            .slice(0, 8)
+            .map((tick) => (
             <article key={tick.symbol} className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
