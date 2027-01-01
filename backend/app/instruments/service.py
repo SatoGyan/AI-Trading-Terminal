@@ -83,6 +83,7 @@ def zerodha_fno_feed_mappings(
                 "token": row.token,
                 "symbol": row.trading_symbol,
                 "mapping": f"{row.token}:{row.trading_symbol}",
+                "underlying": "NIFTY" if default_symbol == "NIFTY 50" else "BANKNIFTY",
             })
             used_tokens.add(row.token)
 
