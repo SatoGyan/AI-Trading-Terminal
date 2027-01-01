@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -101,7 +100,12 @@ def test_zerodha_fno_feed_mappings_cover_all_synced_underlyings():
     ]
     equity_rows = [
         SimpleNamespace(exchange="NSE", instrument_type="EQ", trading_symbol="INFY", token=408065),
-        SimpleNamespace(exchange="NSE", instrument_type="EQ", trading_symbol="RELIANCE", token=738561),
+        SimpleNamespace(
+            exchange="NSE",
+            instrument_type="EQ",
+            trading_symbol="RELIANCE",
+            token=738561,
+        ),
     ]
     mappings, missing = zerodha_fno_feed_mappings(
         index_rows, equity_rows, {"NIFTY", "BANKNIFTY", "INFY", "RELIANCE", "MISSING"}
