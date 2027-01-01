@@ -179,6 +179,32 @@ def parse_instrument_master(
     parsed = list(instruments.values())
     if not parsed:
         raise ValueError("No valid Zerodha instrument rows were found in the master file")
+
+    # Derivative "name" values are not a reliable canonical key across all
+    # segments. Resolve the NFO underlying from the longest NSE EQ trading-symbol
+    # prefix (and known index aliases), while retaining the provider name only
+    # as a fallback when no exchange-symbol prefix matches.
+    nse_equity_symbols = {
+        row["trading_symbol"].upper()
+        for row in parsed
+        if row["exchange"] == "NSE" and row["instrument_type"] == "EQ"
+    }
+    known_underlyings = sorted(
+        nse_equity_symbols | INDEX_UNDERLYINGS,
+        key=len,
+        reverse=True,
+    )
+    for row in parsed:
+        if row["exchange"] != "NFO" or row["instrument_type"] not in {"CE", "PE", "FUT"}:
+            continue
+        trading_symbol = row["trading_symbol"].upper()
+        match = next(
+            (symbol for symbol in known_underlyings if trading_symbol.startswith(symbol)),
+            None,
+        )
+        if match:
+            row["underlying"] = match
+
     return parsed
 
 
