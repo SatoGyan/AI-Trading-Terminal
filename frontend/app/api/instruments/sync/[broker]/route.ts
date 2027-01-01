@@ -12,7 +12,7 @@ export async function POST(
   }
 
   const { broker } = await context.params;
-  if (broker !== "shoonya" && broker !== "zerodha") {
+  if (broker !== "zerodha") {
     return NextResponse.json({ detail: "Unsupported broker" }, { status: 404 });
   }
 

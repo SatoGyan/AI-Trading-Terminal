@@ -19,10 +19,7 @@ from app.db.base import Base
 class BrokerSession(Base):
     __tablename__ = "broker_sessions"
     __table_args__ = (
-        CheckConstraint(
-            "broker IN ('SHOONYA', 'ZERODHA')",
-            name="ck_broker_sessions_broker",
-        ),
+        CheckConstraint("broker = 'ZERODHA'", name="ck_broker_sessions_broker"),
         CheckConstraint(
             "status IN ('ACTIVE', 'EXPIRED', 'REVOKED')",
             name="ck_broker_sessions_status",

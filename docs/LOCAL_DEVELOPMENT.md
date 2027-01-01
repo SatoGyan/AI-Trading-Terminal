@@ -1,129 +1,107 @@
 # Local development
 
-This guide is for running the repository on a Windows PC without creating a cloud server.
+This guide is for running the Zerodha-only AI Trading Terminal on a Windows PC without creating a cloud server.
 
 ## Requirements
 
 - Windows 10/11
 - Python 3.12
 - Node.js 20 or newer
-- Docker Desktop with Docker Compose enabled
+- Docker Desktop with Docker Compose
 - Git
 
 ## 1. Prepare environment files
 
 From the repository root:
 
-```powershell
-Copy-Item backend/.env.example backend/.env
-Copy-Item frontend/.env.example frontend/.env.local
-```
+    Copy-Item backend/.env.example backend/.env
+    Copy-Item frontend/.env.example frontend/.env.local
 
-Keep `MARKET_DATA_MODE=SIMULATED` in `backend/.env` to run the local demo feed. The values are intentionally synthetic, clearly marked DEMO, and must not be used as trading signals.
+Keep MARKET_DATA_MODE=SIMULATED only when you want to preview the local demo feed. These synthetic values are labelled DEMO and are never accepted as automated strategy inputs.
 
-Create private dashboard secrets. For example, use a password manager for `DASHBOARD_ACCESS_PASSWORD` and generate a session secret with:
+Generate a dashboard session secret:
 
-```powershell
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
+    python -c "import secrets; print(secrets.token_urlsafe(48))"
 
-Put the generated value into `APP_SESSION_SECRET` in `frontend/.env.local`.
+Put it in APP_SESSION_SECRET in frontend/.env.local. Generate the broker-token encryption key:
 
-Generate the broker-token encryption key:
+    cd backend
+    python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    cd ..
 
-```powershell
-cd backend
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-cd ..
-```
-
-Use the output for `BROKER_TOKEN_ENCRYPTION_KEY` in `backend/.env`. Configure a separate strong random value as `ADMIN_API_TOKEN` in `backend/.env` and copy exactly the same value to `BACKEND_ADMIN_TOKEN` in `frontend/.env.local`.
-
-Broker credentials and OpenAI API credentials are not required to start the app or view the synthetic local feed.
+Use the output as BROKER_TOKEN_ENCRYPTION_KEY in backend/.env. Set a separate strong random value as ADMIN_API_TOKEN and copy the same value to BACKEND_ADMIN_TOKEN in frontend/.env.local.
 
 ## 2. Start infrastructure
 
-```powershell
-docker compose up -d postgres redis
-docker compose ps
-```
+    docker compose up -d postgres redis
+    docker compose ps
 
-## 3. Start the FastAPI backend
+## 3. Start FastAPI backend
 
-```powershell
-cd backend
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-alembic upgrade head
-uvicorn app.main:app --reload --port 8020
-```
+    cd backend
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    pip install -e ".[dev]"
+    alembic upgrade head
+    uvicorn app.main:app --reload --port 8020
 
-Backend health: `http://localhost:8020/api/health`
+Backend health: http://localhost:8020/api/health
+Market status: http://localhost:8020/api/market/status
+API docs: http://localhost:8020/docs
 
-Readiness: `http://localhost:8020/api/system/status`
+## 4. Start Next.js frontend
 
-Market data status: `http://localhost:8020/api/market/status`
+In a second PowerShell terminal:
 
-Market snapshot: `http://localhost:8020/api/market/snapshot`
+    cd frontend
+    npm ci
+    npm run dev
 
-API docs: `http://localhost:8020/docs`
+Open http://localhost:3000, sign in and verify the local feed is clearly labelled SIMULATED/DEMO until Zerodha is connected.
 
-## 4. Start the Next.js frontend
+## 5. Zerodha OAuth and feed
 
-Open a second PowerShell terminal:
+Set ZERODHA_API_KEY and ZERODHA_API_SECRET in the backend environment, configure the matching admin token and Fernet key, and register the exact callback URL from BROKER_OAUTH_SETUP.md.
 
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
+After connecting Zerodha:
+1. Click Sync Instrument Master in PAPER Trading & Risk.
+2. In Market Overview, refresh the F&O token list. The application loads index and NSE cash tokens mapped to all current NFO CE/PE underlyings.
+3. Click Connect Zerodha Live Feed. The WebSocket limit is 3,000 instruments.
+4. Confirm STREAMING and fresh quote timestamps.
 
-Open `http://localhost:3000`, sign in with the dashboard password you configured, and check the Market Overview. The feed label must say `SIMULATED / DEMO`.
+Never commit .env or .env.local. Never paste OTPs, API secrets or access tokens into chat.
 
-## 5. Optional broker OAuth and live market data
+## 6. Strategy Automation and Top F&O Movers
 
-Broker login is optional for local UI and simulator checks. To test OAuth, configure broker API credentials, matching backend/frontend admin tokens and the Fernet key. Register the exact callback URLs documented in [BROKER_OAUTH_SETUP.md](BROKER_OAUTH_SETUP.md).
+Automation is disabled by default. After the instrument master is synced and the complete Zerodha F&O feed is streaming, click Start PAPER Automation. The backend scans on weekdays from 09:15 to 15:30 IST, ranks up to 20 F&O gainers and 20 losers using fresh NSE equity/index ticks, and evaluates:
 
-After OAuth succeeds, the Market Overview panel can start a Shoonya or Kite WebSocket feed. You must supply valid current instrument identifiers from the broker instrument master:
-- Shoonya: `EXCHANGE|TOKEN`, such as `NSE|<token>`.
-- Kite: `instrument_token:SYMBOL`, such as `<token>:NIFTY 50`.
+- Open=Low -> BUY CE
+- Open=High -> BUY PE
 
-The adapters authenticate and reconnect automatically, restore subscriptions, merge Shoonya incremental updates and parse Kite binary quote packets. The UI shows CONNECTED before the first tick, STREAMING when ticks arrive, and STALE after 15 seconds without a tick. Market data is not order execution.
+A signal is not guaranteed every day. The rule is strict. The dashboard shows F&O universe size, fresh quote count, ranked movers and the last scan reason. If it says feed subscriptions are missing, refresh the token list and reconnect Zerodha with the complete F&O list.
 
-Never commit `.env` or `.env.local`. Never paste OTPs, API secrets or access tokens into chat.
+The scanner chooses the nearest-expiry, nearest-strike option from the synced NFO master, adds that option token to the live socket, and waits for a fresh premium tick before applying Risk Engine and PAPER OMS checks. PAPER premium stop/target defaults are 20% / 40%. Risk caps can reject a position even when a strategy signal exists.
 
-## 6. Broker instrument master and contract selection
+Stop/Pause prevents new automated signals; it does not close existing PAPER positions. A PAPER SL/Target is processed only on the next matching option tick, so a disconnected feed cannot guarantee an exit. Run one FastAPI worker.
 
-After connecting Shoonya or Zerodha in Broker Connections, choose the matching broker source in the PAPER entry form and select **Sync Instrument Master**. Shoonya NSE/NFO symbol ZIPs and Kite's authenticated CSV master are downloaded server-side, normalized and saved in PostgreSQL. Search filters by underlying, option type and NFO segment; selecting a contract fills its token, exchange-specific live-feed symbol and lot size.
+## 7. PAPER OMS and limits
 
-Refresh the instrument master daily before trading because derivative contracts, tokens, expiry and lot sizes can change. The local synthetic data feed does not require a broker master. The live market feed still needs you to add the selected contract's subscription mapping in Market Overview.
-
-## 7. PAPER OMS and risk defaults
-
-The dashboard includes a persistent PAPER account and trade journal. Default local settings are:
+Defaults in backend/.env:
 - Starting capital: ₹100,000
-- Risk per trade: 0.5% of equity, capped at ₹1,000
+- Risk per trade: 0.5%, capped at ₹1,000
 - Maximum daily loss: ₹5,000
-- Maximum capital allocation per trade: 30%
-- Maximum 3 open positions and 4 paper entries per day
+- Maximum allocation: 30%
+- Maximum 3 open positions and 4 entries per day
 - Maximum 5 lots per trade
+- Automatic PAPER premium SL/Target: 20% / 40%
 
-Adjust these in backend/.env before starting the API. For automatic PAPER entries, PAPER_OPTION_STOP_LOSS_PCT=20 and PAPER_OPTION_TARGET_PCT=40 define premium-relative exits; the Risk Engine still enforces the rupee risk and capital ceilings. The UI requires manual option-premium entry, stop and target values with stop < entry < target. Use the exact option symbol received from the live feed and the current lot size from the broker contract master. Auto SL/Target exits only happen when a matching option tick reaches the backend. A disconnected feed cannot protect a position; use Paper History and manual close for local testing.
-
-Paper positions are saved in PostgreSQL and survive application restarts. Paper order requests never call the broker order APIs.
+No PAPER request calls a broker order endpoint. The repository does not implement live order placement or reconciliation.
 
 ## 8. Optional OpenAI advisory
 
-Set `OPENAI_API_KEY` and `OPENAI_MODEL` in `backend/.env` to enable `POST /api/ai/advisory`. The endpoint reviews a pre-created deterministic signal and a supplied market context using structured output. It can return SUPPORTS, CAUTION or NO_OPINION plus reasons and risk flags. It cannot create/change a signal, set entry/stop/target/quantity, allocate capital, call a broker, or override the deterministic Risk Engine. The app still starts without an OpenAI key.
+Set OPENAI_API_KEY and OPENAI_MODEL in backend/.env. The advisory reviews deterministic signals only and cannot set entries, exits, quantities, risk or orders.
 
-## 9. Automatic PAPER strategy
+## Remaining boundaries
 
-The dashboard's Strategy Automation panel includes a persistent Start/Pause control. It is disabled by default. When armed, the backend scans NIFTY 50 and BANKNIFTY only during weekdays from 09:15 to 15:30 IST, and only while a fresh authenticated Shoonya or Zerodha feed is streaming. It selects the nearest-expiry, nearest-strike option from the synced NFO master, subscribes the option token to the active socket, and waits for a fresh positive premium tick. The PAPER OMS then applies the configured premium-relative stop/target and existing deterministic risk limits. Each underlying can emit at most one signal per broker per India session date.
-
-Start with PAPER Automation only after validating the live index feed, the synced contract master and option-premium ticks. Stop/Pause disables new signals; it does not close existing PAPER positions. For this release, run one FastAPI worker. No actual broker order is placed.
-
-## Current boundary
-
-The local simulator is synthetic and is not exchange data. The automated scanner currently covers the NIFTY 50 and BANKNIFTY index feeds, not every F&O stock or a top-gainers/top-losers universe. Automatic master download, holiday-calendar integration, tick/candle history replay, backtesting, multi-worker Redis fan-out and live order execution remain unimplemented. Live order execution remains disabled.
+Daily instrument-master sync is manual; the official NSE holiday calendar, history persistence/replay, historical backtesting and multi-worker Redis coordination are not implemented. The scanner ranks the current synced Zerodha F&O universe; a qualifying signal is data-dependent and not guaranteed.

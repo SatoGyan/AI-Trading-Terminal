@@ -20,16 +20,3 @@ def test_market_feed_status_exposes_zerodha_token_mappings_after_refresh():
         {"token": 260105, "symbol": "NIFTY BANK"},
         {"token": 11242242, "symbol": "NIFTY2710523350CE"},
     ]
-
-
-def test_market_feed_status_exposes_shoonya_subscriptions_after_refresh():
-    manager = MarketFeedManager()
-    manager._broker = "SHOONYA"
-    manager._shoonya_subscriptions = ["NSE|26000", "NFO|123456"]
-    manager._symbols = list(manager._shoonya_subscriptions)
-
-    status = manager.status()
-
-    assert status["broker"] == "SHOONYA"
-    assert status["subscriptions"] == 2
-    assert status["shoonya_subscriptions"] == ["NSE|26000", "NFO|123456"]

@@ -17,6 +17,12 @@ type AutomationStatus = {
   signals_created: number;
   paper_trades_opened: number;
   scan_interval_seconds: number;
+  fno_universe_size: number;
+  fresh_fno_ticks: number;
+  last_scan_reason: string;
+  top_movers_limit: number;
+  top_gainers: Array<{ symbol: string; change_percent: number; last_price: number }>;
+  top_losers: Array<{ symbol: string; change_percent: number; last_price: number }>;
   option_stop_loss_pct: number;
   option_target_pct: number;
 };
@@ -117,7 +123,7 @@ export function StrategyAutomationPanel() {
             </span>
           </div>
           <p className="muted mt-1 text-xs">
-            Open=Low → BUY CE · Open=High → BUY PE · NIFTY 50 / BANKNIFTY
+            Top 20 F&O Gainers / Top 20 F&O Losers · Open=Low → BUY CE · Open=High → BUY PE
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -161,6 +167,8 @@ export function StrategyAutomationPanel() {
         <Metric label="Current status" value={status?.status ?? (loading ? "Loading..." : "UNKNOWN")} tone={status ? statusTone(status.status) : "text-slate-400"} />
         <Metric label="Signals recorded" value={String(status?.signals_created ?? 0)} />
         <Metric label="PAPER entries" value={String(status?.paper_trades_opened ?? 0)} tone="text-emerald-300" />
+        <Metric label="F&O universe" value={String(status?.fno_universe_size ?? 0)} />
+        <Metric label="Fresh F&O quotes" value={String(status?.fresh_fno_ticks ?? 0)} tone="text-cyan-300" />
       </div>
 
       <div className="muted mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[11px]">
@@ -175,15 +183,24 @@ export function StrategyAutomationPanel() {
       <div className="mt-4 flex flex-wrap items-start gap-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-[11px] text-amber-100">
         <ShieldCheck size={14} className="mt-0.5 shrink-0" />
         <div>
-          Automation only evaluates a fresh live Shoonya/Zerodha feed from 09:15–15:30 IST on weekdays.
+          Zerodha scans the synced F&O equity/index universe during weekdays from 09:15–15:30 IST.
+          Every cycle ranks the top 20 gainers and top 20 losers, then applies Open=Low / Open=High.
           It automatically subscribes the selected option, then waits for a valid option premium tick.
           PAPER premium exits are {status?.option_stop_loss_pct ?? 20}% stop loss and {status?.option_target_pct ?? 40}% target.
           No broker order is submitted. A stale/disconnected feed blocks new entries.
         </div>
       </div>
+      <p className="muted mt-3 text-[11px]">
+        Last scan result: <span className="text-slate-200">{status?.last_scan_reason?.replaceAll("_", " ") ?? "Waiting for first scan"}</span>
+      </p>
       {status?.last_error && (
-        <p className="mt-3 text-xs text-rose-300">Last issue: {status.last_error}</p>
+        <p className="mt-2 text-xs text-rose-300">Last issue: {status.last_error}</p>
       )}
+
+      <div className="mt-5 grid gap-3 lg:grid-cols-2">
+        <MoverList title="Top 20 F&O Gainers" items={status?.top_gainers ?? []} positive />
+        <MoverList title="Top 20 F&O Losers" items={status?.top_losers ?? []} positive={false} />
+      </div>
 
       <div className="mt-5">
         <div className="mb-2 flex items-center justify-between gap-3">
@@ -229,6 +246,41 @@ export function StrategyAutomationPanel() {
         )}
       </div>
     </section>
+  );
+}
+
+function MoverList({
+  title,
+  items,
+  positive,
+}: {
+  title: string;
+  items: Array<{ symbol: string; change_percent: number; last_price: number }>;
+  positive: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold">{title}</h4>
+        <span className="muted text-[10px]">{items.length} symbols</span>
+      </div>
+      {items.length === 0 ? (
+        <p className="muted rounded-lg border border-dashed border-slate-800 p-3 text-center text-[11px]">
+          Waiting for fresh Zerodha F&O quotes.
+        </p>
+      ) : (
+        <div className="space-y-1">
+          {items.slice(0, 20).map((item) => (
+            <div key={item.symbol} className="flex items-center justify-between gap-3 text-[11px]">
+              <span className="truncate font-medium text-slate-300">{item.symbol}</span>
+              <span className={positive ? "shrink-0 tabular-nums text-emerald-300" : "shrink-0 tabular-nums text-rose-300"}>
+                {item.change_percent > 0 ? "+" : ""}{item.change_percent.toFixed(2)}%
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

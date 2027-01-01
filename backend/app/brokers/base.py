@@ -6,7 +6,6 @@ from pydantic import SecretStr
 
 
 class BrokerName(StrEnum):
-    SHOONYA = "SHOONYA"
     ZERODHA = "ZERODHA"
 
 

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class BrokerLoginStart(BaseModel):
@@ -13,19 +13,11 @@ class BrokerCallbackRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     state: str = Field(min_length=40, max_length=200)
-    code: str | None = None
-    request_token: str | None = None
-
-    @model_validator(mode="after")
-    def exactly_one_auth_code(self):
-        supplied = [value for value in (self.code, self.request_token) if value]
-        if len(supplied) != 1:
-            raise ValueError("Exactly one of code or request_token is required")
-        return self
+    request_token: str = Field(min_length=1)
 
 
 class BrokerCallbackResult(BaseModel):
-    broker: Literal["SHOONYA", "ZERODHA"]
+    broker: Literal["ZERODHA"]
     connected: bool
     broker_user_id: str
     account_id: str | None
@@ -33,7 +25,7 @@ class BrokerCallbackResult(BaseModel):
 
 
 class BrokerConnectionStatus(BaseModel):
-    broker: Literal["SHOONYA", "ZERODHA"]
+    broker: Literal["ZERODHA"]
     configured: bool
     connected: bool
     session_status: Literal["NOT_CONFIGURED", "NOT_CONNECTED", "ACTIVE", "EXPIRED"]
@@ -44,7 +36,7 @@ class BrokerConnectionStatus(BaseModel):
 
 
 class BrokerStatusResponse(BaseModel):
-    execution_broker: Literal["NONE", "SHOONYA", "ZERODHA"]
+    execution_broker: Literal["NONE", "ZERODHA"]
     trading_mode: Literal["PAPER", "LIVE"]
     live_trading_enabled: bool
     brokers: list[BrokerConnectionStatus]

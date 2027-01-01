@@ -155,7 +155,7 @@ async def test_paper_trade_ignores_same_symbol_tick_from_other_provider(db_sessi
         change_percent=Decimal("31.31"),
         volume=1000,
         timestamp=datetime.now(UTC),
-        source="SHOONYA",
+        source="ZERODHA",
     )
     processed = await process_paper_tick(db_session, wrong_source_tick)
     assert processed == 0

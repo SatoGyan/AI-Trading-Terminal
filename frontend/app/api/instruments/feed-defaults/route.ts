@@ -8,10 +8,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ detail: "Dashboard login required" }, { status: 401 });
   }
 
-  const source = request.nextUrl.searchParams.get("source");
-  if (source !== "SHOONYA" && source !== "ZERODHA") {
-    return NextResponse.json({ detail: "source must be SHOONYA or ZERODHA" }, { status: 400 });
-  }
+  const source = "ZERODHA";
 
   const base = process.env.BACKEND_API_URL?.replace(/\/$/, "");
   const token = process.env.BACKEND_ADMIN_TOKEN;

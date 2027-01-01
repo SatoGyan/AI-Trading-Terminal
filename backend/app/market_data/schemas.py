@@ -18,7 +18,7 @@ class MarketTick(BaseModel):
     change_percent: float
     volume: int
     timestamp: datetime
-    source: Literal["SIMULATED", "SHOONYA", "ZERODHA"]
+    source: Literal["SIMULATED", "ZERODHA"]
 
 
 class MarketDataStatus(BaseModel):
@@ -39,25 +39,9 @@ class MarketDataStatus(BaseModel):
 
 
 class MarketSnapshotResponse(BaseModel):
-    source: Literal["SIMULATED", "SHOONYA", "ZERODHA", "NONE"]
+    source: Literal["SIMULATED", "ZERODHA", "NONE"]
     simulated: bool
     items: list[MarketTick]
-
-
-class ShoonyaMarketConnectRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    subscriptions: list[str] = Field(min_length=1, max_length=250)
-
-    @field_validator("subscriptions")
-    @classmethod
-    def validate_subscriptions(cls, values: list[str]) -> list[str]:
-        normalized = list(dict.fromkeys(item.strip() for item in values))
-        if any(not item or "|" not in item for item in normalized):
-            raise ValueError("Shoonya subscriptions must be EXCHANGE|TOKEN")
-        if len(normalized) != len(values):
-            raise ValueError("Duplicate Shoonya subscriptions are not allowed")
-        return normalized
 
 
 class ZerodhaMarketConnectRequest(BaseModel):
