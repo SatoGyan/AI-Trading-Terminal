@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from app.brokers.base import BrokerName
-from app.brokers.zerodha.auth import ZERODHA_TOKEN_URL, ZerodhaAuthClient
 from app.brokers.oauth_state import generate_oauth_state, verify_oauth_state
+from app.brokers.zerodha.auth import ZERODHA_TOKEN_URL, ZerodhaAuthClient
 
 
 def test_zerodha_login_url_and_checksum():
