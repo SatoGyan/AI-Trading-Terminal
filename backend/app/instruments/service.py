@@ -13,9 +13,6 @@ from app.db.models.instrument import Instrument
 
 KITE_MASTER_URL = "https://api.kite.trade/instruments"
 ZERODHA_DEFAULT_INDEX_SYMBOLS = ("NIFTY 50", "NIFTY BANK")
-INDEX_UNDERLYINGS = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
-
-
 INDEX_SYMBOL_ALIASES = {
     "NIFTY": ("NIFTY 50", "NIFTY"),
     "BANKNIFTY": ("NIFTY BANK", "BANKNIFTY"),
