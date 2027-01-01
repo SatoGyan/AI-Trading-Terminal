@@ -89,7 +89,7 @@ export function MarketOverview() {
       if (feedStatus.broker === "ZERODHA" && !zerodhaTokensDirty.current) {
         const mappings = (feedStatus.subscription_mappings ?? [])
           .map((item) => `${item.token}:${item.symbol}`);
-        if (mappings.length > 0) setZerodhaTokens(mappings.join("\\n"));
+        if (mappings.length > 0) setZerodhaTokens(mappings.join("\n"));
       }
       if (feedStatus.broker === "SHOONYA" && !shoonyaSubscriptionsDirty.current) {
         const subscriptions = feedStatus.shoonya_subscriptions ?? [];
