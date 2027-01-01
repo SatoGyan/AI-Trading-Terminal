@@ -57,7 +57,7 @@ function mergeZerodhaMappings(
   incoming: Array<{ token: number; symbol: string }>,
 ) {
   const mappings = new Map<number, string>();
-  for (const row of existing.split(/[\\n,]+/).map((item) => item.trim()).filter(Boolean)) {
+  for (const row of existing.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean)) {
     const separator = row.indexOf(":");
     const token = Number(row.slice(0, separator));
     const symbol = row.slice(separator + 1).trim();
@@ -70,8 +70,8 @@ function mergeZerodhaMappings(
   }
   return [...mappings.entries()]
     .sort(([left], [right]) => left - right)
-    .map(([token, symbol]) => `${token}:${symbol}`)
-    .join("\\n");
+    .map(([token, symbol]) => \`\${token}:\${symbol}\`)
+    .join("\n");
 }
 
 export function MarketOverview() {
@@ -119,15 +119,17 @@ export function MarketOverview() {
       // Broker token mappings live with the running backend feed. Restore them
       // after refresh and also show option tokens dynamically added by the scanner.
       if (feedStatus.broker === "ZERODHA" && !zerodhaTokensDirty.current) {
-        const mappings = (feedStatus.subscription_mappings ?? [])
-          .map((item) => `${item.token}:${item.symbol}`);
-        if (mappings.length > 0) setZerodhaTokens(mappings.join("\n"));
+        if (feedStatus.subscription_mappings?.length) {
+          setZerodhaTokens((current) =>
+            mergeZerodhaMappings(current, feedStatus.subscription_mappings ?? []),
+          );
+        }
       }
       if (feedStatus.broker === "SHOONYA" && !shoonyaSubscriptionsDirty.current) {
         if (feedStatus.shoonya_subscriptions?.length) {
           setShoonyaSubscriptions((current) => {
             const merged = new Set(
-              current.split(/[\\n,]+/).map((item) => item.trim()).filter(Boolean),
+              current.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean),
             );
             for (const item of feedStatus.shoonya_subscriptions ?? []) merged.add(item);
             return [...merged].join(", ");
@@ -167,21 +169,16 @@ export function MarketOverview() {
 
       const items = (body.items ?? []) as ProviderDefaultItem[];
       if (nextBroker === "zerodha") {
-        const mappings = new Map<number, string>();
-        for (const item of items) {
-          if (item.token > 0 && item.symbol) mappings.set(item.token, item.symbol);
-        }
-        // Keep option tokens that are already subscribed to the active Kite socket.
-        if (status?.broker === "ZERODHA") {
-          for (const item of status.subscription_mappings ?? []) {
-            if (item.token > 0 && item.symbol) mappings.set(item.token, item.symbol);
-          }
-        }
-        setZerodhaTokens(
-          [...mappings.entries()]
-            .sort(([left], [right]) => left - right)
-            .map(([token, symbol]) => `${token}:${symbol}`)
-            .join("\n"),
+        const activeMappings =
+          status?.broker === "ZERODHA" ? status.subscription_mappings ?? [] : [];
+        setZerodhaTokens(() =>
+          mergeZerodhaMappings(
+            "",
+            [
+              ...items.map((item) => ({ token: item.token, symbol: item.symbol })),
+              ...activeMappings,
+            ],
+          ),
         );
         zerodhaTokensDirty.current = false;
       } else {
