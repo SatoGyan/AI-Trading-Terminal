@@ -46,7 +46,7 @@ def test_parse_kite_csv_accepts_long_underlying_names():
 
 def test_instrument_master_rejects_non_zerodha_provider_and_empty_content():
     with pytest.raises(ValueError, match="Only the Zerodha"):
-        parse_instrument_master("header\n", "SHOONYA")
+        parse_instrument_master("header\n", "OTHER")
     with pytest.raises(ValueError, match="empty"):
         parse_instrument_master(" ")
 
@@ -75,8 +75,18 @@ def test_zerodha_default_feed_mappings_use_synced_nse_indices():
         ),
     ]
     assert zerodha_default_index_mappings(rows) == [
-        {"token": 256265, "symbol": "NIFTY 50", "mapping": "256265:NIFTY 50"},
-        {"token": 260105, "symbol": "NIFTY BANK", "mapping": "260105:NIFTY BANK"},
+        {
+            "token": 256265,
+            "symbol": "NIFTY 50",
+            "mapping": "256265:NIFTY 50",
+            "underlying": "NIFTY",
+        },
+        {
+            "token": 260105,
+            "symbol": "NIFTY BANK",
+            "mapping": "260105:NIFTY BANK",
+            "underlying": "BANKNIFTY",
+        },
     ]
 
 
