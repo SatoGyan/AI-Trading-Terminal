@@ -1,6 +1,5 @@
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic import SecretStr
@@ -12,9 +11,6 @@ from app.core.config import get_settings
 from app.core.token_vault import TokenVault
 from app.db.models.broker_session import BrokerSession
 from app.db.models.oauth_login_state import OAuthLoginState
-
-if TYPE_CHECKING:
-    pass
 
 
 def _token_vault() -> TokenVault:
@@ -30,15 +26,19 @@ def digest_oauth_state(state: str) -> str:
     return sha256(state.encode("utf-8")).hexdigest()
 
 
+def _validate_broker(broker: str) -> str:
+    if broker.strip().upper() != "ZERODHA":
+        raise ValueError("Only Zerodha broker sessions are supported")
+    return "ZERODHA"
+
+
 async def create_oauth_login_state(
     db: AsyncSession,
     broker: str,
     raw_state: str,
     ttl_seconds: int = 600,
 ) -> UUID:
-    broker_name = broker.strip().upper()
-    if broker_name not in {"SHOONYA", "ZERODHA"}:
-        raise ValueError("Unsupported broker")
+    broker_name = _validate_broker(broker)
     if ttl_seconds < 60 or ttl_seconds > 900:
         raise ValueError("OAuth state TTL must be between 60 and 900 seconds")
     row = OAuthLoginState(
@@ -60,8 +60,9 @@ async def consume_oauth_login_state(
 ) -> bool:
     if not raw_state:
         return False
-    broker_name = broker.strip().upper()
-    if broker_name not in {"SHOONYA", "ZERODHA"}:
+    try:
+        broker_name = _validate_broker(broker)
+    except ValueError:
         return False
     moment = now or datetime.now(UTC)
     if moment.tzinfo is None or moment.utcoffset() is None:
@@ -89,6 +90,8 @@ async def persist_broker_session(
     grant: BrokerSessionGrant,
     vault: TokenVault | None = None,
 ) -> UUID:
+    if grant.broker.value != "ZERODHA":
+        raise ValueError("Only Zerodha broker sessions are supported")
     token_vault = vault or _token_vault()
     await db.execute(
         update(BrokerSession)
@@ -120,13 +123,17 @@ async def load_active_broker_token(
     vault: TokenVault | None = None,
     now: datetime | None = None,
 ) -> SecretStr | None:
+    try:
+        broker_name = _validate_broker(broker)
+    except ValueError:
+        return None
     moment = now or datetime.now(UTC)
     if moment.tzinfo is None or moment.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
     statement = (
         select(BrokerSession)
         .where(
-            BrokerSession.broker == broker.strip().upper(),
+            BrokerSession.broker == broker_name,
             BrokerSession.broker_user_id == broker_user_id,
             BrokerSession.status == "ACTIVE",
         )
