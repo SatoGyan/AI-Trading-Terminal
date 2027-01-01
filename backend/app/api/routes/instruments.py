@@ -1,6 +1,7 @@
 import logging
 from datetime import UTC, datetime
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -16,14 +17,11 @@ from app.instruments.schemas import (
     InstrumentSearchResponse,
     InstrumentSyncResponse,
 )
-from app.instruments.service import (
-    shoonya_default_feed_subscriptions,
-    sync_instrument_master,
-    zerodha_default_feed_mappings,
-)
+from app.instruments.service import sync_instrument_master, zerodha_fno_feed_mappings
 from app.services.broker_session_service import load_active_broker_token
 
 logger = logging.getLogger(__name__)
+IST = ZoneInfo("Asia/Kolkata")
 
 router = APIRouter(prefix="/instruments", tags=["instruments"])
 DbSession = Annotated[AsyncSession, Depends(get_db)]
@@ -52,7 +50,7 @@ async def _latest_active_session(db: AsyncSession, broker: str) -> BrokerSession
 @router.get("/search", response_model=InstrumentSearchResponse)
 async def search_instruments(
     db: DbSession,
-    source: Literal["SHOONYA", "ZERODHA"] = Query(...),
+    source: Literal["ZERODHA"] = Query(default="ZERODHA"),
     underlying: str | None = Query(default=None, min_length=1, max_length=255),
     instrument_type: str | None = Query(default=None, min_length=1, max_length=20),
     exchange: str | None = Query(default=None, min_length=1, max_length=10),
@@ -106,90 +104,71 @@ async def search_instruments(
 )
 async def get_instrument_feed_defaults(
     db: DbSession,
-    source: Literal["SHOONYA", "ZERODHA"] = Query(...),
+    source: Literal["ZERODHA"] = Query(default="ZERODHA"),
 ) -> dict[str, object]:
-    if source == "ZERODHA":
-        result = await db.execute(
+    session_date = datetime.now(IST).date()
+    underlying_result = await db.execute(
+        select(Instrument.underlying)
+        .where(
+            Instrument.source == "ZERODHA",
+            Instrument.exchange == "NFO",
+            Instrument.instrument_type.in_(("CE", "PE")),
+            Instrument.expiry >= session_date,
+        )
+        .distinct()
+    )
+    fno_underlyings = {
+        str(value).strip().upper()
+        for (value,) in underlying_result.all()
+        if value and str(value).strip()
+    }
+
+    index_result = await db.execute(
+        select(Instrument).where(
+            Instrument.source == "ZERODHA",
+            Instrument.exchange == "NSE",
+            Instrument.segment == "INDICES",
+            Instrument.trading_symbol.in_(("NIFTY 50", "NIFTY BANK")),
+        )
+    )
+    index_rows = list(index_result.scalars().all())
+
+    equity_underlyings = sorted(fno_underlyings - {
+        "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"
+    })
+    equity_rows = []
+    if equity_underlyings:
+        equity_result = await db.execute(
             select(Instrument).where(
                 Instrument.source == "ZERODHA",
                 Instrument.exchange == "NSE",
-                Instrument.segment == "INDICES",
-                Instrument.trading_symbol.in_(("NIFTY 50", "NIFTY BANK")),
+                Instrument.instrument_type == "EQ",
+                Instrument.trading_symbol.in_(equity_underlyings),
             )
         )
-        mappings = zerodha_default_feed_mappings(list(result.scalars().all()))
-        missing = [
-            symbol
-            for symbol in ("NIFTY 50", "NIFTY BANK")
-            if symbol not in {item["symbol"] for item in mappings}
-        ]
-        return {
-            "source": "ZERODHA",
-            "items": mappings,
-            "missing": missing,
-            "ready": not missing,
-            "message": (
-                "Default Kite index tokens loaded from the synced instrument master."
-                if not missing
-                else "Some Kite index tokens are missing. Sync Zerodha Instrument Master."
-            ),
-        }
+        equity_rows = list(equity_result.scalars().all())
 
-    result = await db.execute(
-        select(Instrument).where(
-            Instrument.source == "SHOONYA",
-            Instrument.exchange == "NSE",
-            Instrument.trading_symbol.in_(
-                ("NIFTY", "NIFTY 50", "NIFTY50", "BANKNIFTY", "NIFTY BANK")
-            ),
-        )
+    mappings, missing = zerodha_fno_feed_mappings(
+        index_rows, equity_rows, fno_underlyings
     )
-    subscriptions = shoonya_default_feed_subscriptions(list(result.scalars().all()))
-    missing = [
-        underlying
-        for underlying in ("NIFTY", "BANKNIFTY")
-        if underlying not in {item["underlying"] for item in subscriptions}
-    ]
+    index_names = {item["symbol"] for item in mappings if item["symbol"] in {
+        "NIFTY 50", "NIFTY BANK"
+    }}
+    missing_indices = sorted({"NIFTY 50", "NIFTY BANK"} - index_names)
     return {
-        "source": "SHOONYA",
-        "items": subscriptions,
-        "missing": missing,
-        "ready": not missing,
+        "source": "ZERODHA",
+        "items": mappings,
+        "ready": bool(mappings) and not missing_indices,
+        "index_count": len(index_names),
+        "fno_universe_count": len(equity_underlyings),
+        "mapped_fno_count": len(equity_underlyings) - len(missing),
+        "missing_fno_underlyings": missing,
+        "missing_indices": missing_indices,
         "message": (
-            "Default Shoonya index subscriptions loaded from the synced NSE master."
-            if not missing
-            else "Some Shoonya index tokens are missing. Sync Shoonya Instrument Master."
+            f"Loaded {len(index_names)} indices and {len(equity_underlyings) - len(missing)} "
+            f"of {len(equity_underlyings)} F&O underlyings from Zerodha's synced master."
         ),
     }
-
-
-@router.post(
-    "/sync/shoonya",
-    response_model=InstrumentSyncResponse,
-    dependencies=[Depends(require_admin)],
-)
-async def sync_shoonya_instruments(db: DbSession) -> InstrumentSyncResponse:
-    session = await _latest_active_session(db, "SHOONYA")
-    try:
-        token = await load_active_broker_token(
-            db, "SHOONYA", session.broker_user_id
-        )
-        if token is None:
-            raise HTTPException(status_code=401, detail="Shoonya session expired")
-        result = await sync_instrument_master(
-            db,
-            source="SHOONYA",
-            access_token=token.get_secret_value(),
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.exception("Shoonya instrument master sync failed")
-        raise HTTPException(
-            status_code=503,
-            detail="Shoonya instrument master sync failed. Check the backend terminal logs.",
-        ) from exc
-    return InstrumentSyncResponse(**result)
 
 
 @router.post(
