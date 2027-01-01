@@ -12,8 +12,22 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # This project is now Zerodha-only. Remove old Shoonya broker credentials,
-    # OAuth states and instrument rows, while retaining historical PAPER trades.
+    # Close any legacy provider PAPER positions at their last recorded paper
+    # mark so they do not remain orphaned after that provider is removed.
+    op.execute(
+        """
+        UPDATE paper_trades
+        SET status = 'CLOSED',
+            exit_price = current_price,
+            exit_reason = 'PROVIDER_REMOVED',
+            realized_pnl = unrealized_pnl,
+            unrealized_pnl = 0,
+            closed_at = now(),
+            updated_at = now()
+        WHERE source = 'SHOONYA' AND status = 'OPEN'
+        """
+    )
+    # Remove old broker sessions and instrument rows. Closed PAPER history remains.
     op.execute("DELETE FROM oauth_login_states WHERE broker = 'SHOONYA'")
     op.execute("DELETE FROM broker_sessions WHERE broker = 'SHOONYA'")
     op.execute("DELETE FROM instruments WHERE source = 'SHOONYA'")
