@@ -17,6 +17,28 @@ SHOONYA_MASTER_URLS = {
     "NFO": "https://api.shoonya.com/NFO_symbols.txt.zip",
 }
 KITE_MASTER_URL = "https://api.kite.trade/instruments"
+ZERODHA_DEFAULT_INDEX_SYMBOLS = ("NIFTY 50", "NIFTY BANK")
+
+
+def zerodha_default_feed_mappings(rows) -> list[dict[str, int | str]]:
+    """Build default Kite index subscriptions from synced NSE index rows."""
+    by_symbol = {
+        row.trading_symbol.upper(): row
+        for row in rows
+        if row.exchange.upper() == "NSE"
+        and row.segment.upper() == "INDICES"
+        and row.trading_symbol.upper() in ZERODHA_DEFAULT_INDEX_SYMBOLS
+        and row.token > 0
+    }
+    return [
+        {
+            "token": by_symbol[symbol].token,
+            "symbol": by_symbol[symbol].trading_symbol,
+            "mapping": f"{by_symbol[symbol].token}:{by_symbol[symbol].trading_symbol}",
+        }
+        for symbol in ZERODHA_DEFAULT_INDEX_SYMBOLS
+        if symbol in by_symbol
+    ]
 
 
 def _normalized_row(row: dict[str, str]) -> dict[str, str]:
