@@ -23,7 +23,7 @@ export default async function DashboardPage() {
     </aside>
     <section className="min-w-0 flex-1 p-5 md:p-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div><p className="muted text-sm">Trading workspace</p><h2 className="mt-1 text-2xl font-semibold">System Overview</h2><p className="muted mt-2 text-sm">NIFTY 50 · BANKNIFTY · Options</p></div>
+        <div><p className="muted text-sm">Trading workspace</p><h2 className="mt-1 text-2xl font-semibold">System Overview</h2><p className="muted mt-2 text-sm">Top 20 F&O Gainers / Losers · Options</p></div>
         <div className="flex items-center gap-3">
           <div className="rounded-full border border-emerald-700/50 bg-emerald-950/40 px-4 py-2 text-xs text-emerald-300">PAPER MODE · LIVE DISABLED</div>
           <form action="/api/auth/logout" method="post">
@@ -32,9 +32,9 @@ export default async function DashboardPage() {
         </div>
       </header>
       <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatusCard label="Market Feed" value="Market Feed Engine" detail="SIMULATED or a single authenticated broker feed" />
+        <StatusCard label="Market Feed" value="Market Feed Engine" detail="SIMULATED or authenticated Zerodha Kite feed" />
         <StatusCard label="AI Engine" value="Not Configured" detail="OpenAI integration is planned for a later phase" />
-        <StatusCard label="Broker Market Data" value="Shoonya / Zerodha" detail="Start one authenticated feed from Market Overview" />
+        <StatusCard label="Broker Market Data" value="Zerodha Kite" detail="Start one authenticated feed from Market Overview" />
         <StatusCard label="Trading Safety" value="Paper Only" detail="Live order execution is not implemented" />
       </div>
       <BrokerPanel />
