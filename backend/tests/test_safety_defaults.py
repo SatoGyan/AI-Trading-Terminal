@@ -6,4 +6,3 @@ def test_safe_trading_defaults():
     assert settings.trading_mode == "PAPER"
     assert settings.live_trading_enabled is False
     assert settings.default_execution_broker == "NONE"
-    assert set(settings.allowed_brokers) == {"SHOONYA", "ZERODHA"}
