@@ -52,6 +52,28 @@ function number(value: number) {
   return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(value);
 }
 
+function mergeZerodhaMappings(
+  existing: string,
+  incoming: Array<{ token: number; symbol: string }>,
+) {
+  const mappings = new Map<number, string>();
+  for (const row of existing.split(/[\\n,]+/).map((item) => item.trim()).filter(Boolean)) {
+    const separator = row.indexOf(":");
+    const token = Number(row.slice(0, separator));
+    const symbol = row.slice(separator + 1).trim();
+    if (separator > 0 && Number.isSafeInteger(token) && token > 0 && symbol) {
+      mappings.set(token, symbol);
+    }
+  }
+  for (const item of incoming) {
+    if (item.token > 0 && item.symbol) mappings.set(item.token, item.symbol);
+  }
+  return [...mappings.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([token, symbol]) => `${token}:${symbol}`)
+    .join("\\n");
+}
+
 export function MarketOverview() {
   const [status, setStatus] = useState<FeedStatus | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -102,8 +124,15 @@ export function MarketOverview() {
         if (mappings.length > 0) setZerodhaTokens(mappings.join("\n"));
       }
       if (feedStatus.broker === "SHOONYA" && !shoonyaSubscriptionsDirty.current) {
-        const subscriptions = feedStatus.shoonya_subscriptions ?? [];
-        if (subscriptions.length > 0) setShoonyaSubscriptions(subscriptions.join(", "));
+        if (feedStatus.shoonya_subscriptions?.length) {
+          setShoonyaSubscriptions((current) => {
+            const merged = new Set(
+              current.split(/[\\n,]+/).map((item) => item.trim()).filter(Boolean),
+            );
+            for (const item of feedStatus.shoonya_subscriptions ?? []) merged.add(item);
+            return [...merged].join(", ");
+          });
+        }
       }
       setError(null);
     } catch (err) {
