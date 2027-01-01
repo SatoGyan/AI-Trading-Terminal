@@ -255,11 +255,16 @@ class StrategyAutomationManager:
 
         spot_by_underlying: dict[str, Instrument] = {}
         symbol_to_underlying: dict[str, str] = {}
+        equity_symbol_aliases = {
+            "".join(ch for ch in underlying if ch.isalnum()): underlying
+            for underlying in equity_underlyings
+        }
         for row in equity_rows:
             symbol_key = "".join(ch for ch in row.trading_symbol.upper() if ch.isalnum())
-            if symbol_key in equity_underlyings:
-                spot_by_underlying[symbol_key] = row
-                symbol_to_underlying[symbol_key] = symbol_key
+            underlying = equity_symbol_aliases.get(symbol_key)
+            if underlying is not None:
+                spot_by_underlying[underlying] = row
+                symbol_to_underlying[symbol_key] = underlying
 
         index_alias_lookup = {
             "".join(ch for ch in alias.upper() if ch.isalnum()): underlying
