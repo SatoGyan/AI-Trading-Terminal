@@ -123,3 +123,28 @@ def test_parse_kite_derivative_underlying_uses_nse_equity_trading_symbol():
     rows = parse_instrument_master(content, "ZERODHA")
     option = next(row for row in rows if row["exchange"] == "NFO")
     assert option["underlying"] == "RELIANCE"
+
+def test_zerodha_fno_feed_mappings_resolve_additional_index_aliases():
+    index_rows = [
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY 50", token=256265
+        ),
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY BANK", token=260105
+        ),
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY FIN SERVICE", token=257801
+        ),
+        SimpleNamespace(
+            exchange="NSE", segment="INDICES", trading_symbol="NIFTY MID SELECT", token=288009
+        ),
+    ]
+    mappings, missing = zerodha_fno_feed_mappings(
+        index_rows,
+        [],
+        {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"},
+    )
+    assert {item["underlying"] for item in mappings} == {
+        "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY"
+    }
+    assert missing == []
