@@ -156,7 +156,7 @@ async def get_instrument_feed_defaults(
         str(item["underlying"])
         for item in mappings
         if item.get("underlying")
-    }
+    } & fno_underlyings
     missing_indices = sorted(
         (fno_underlyings & INDEX_UNDERLYINGS) - mapped_underlyings
     )
@@ -167,7 +167,7 @@ async def get_instrument_feed_defaults(
     return {
         "source": "ZERODHA",
         "items": mappings,
-        "ready": bool(mappings) and not missing,
+        "ready": bool(fno_underlyings) and bool(mappings) and not missing,
         "index_count": len(fno_underlyings & INDEX_UNDERLYINGS) - len(missing_indices),
         "fno_universe_count": len(fno_underlyings),
         "mapped_fno_count": mapped_fno_count,
@@ -175,8 +175,12 @@ async def get_instrument_feed_defaults(
         "missing_indices": missing_indices,
         "missing_equities": missing_equities,
         "message": (
-            f"Loaded {mapped_fno_count} of {len(fno_underlyings)} F&O underlyings "
-            f"from the synced Kite master. {len(missing)} mappings are missing."
+            "No current NFO option underlyings found. Sync the Zerodha NFO instrument master."
+            if not fno_underlyings
+            else (
+                f"Loaded {mapped_fno_count} of {len(fno_underlyings)} F&O underlyings "
+                f"from the synced Kite master. {len(missing)} mappings are missing."
+            )
         ),
     }
 
