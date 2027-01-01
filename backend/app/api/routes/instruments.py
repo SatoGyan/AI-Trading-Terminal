@@ -17,7 +17,11 @@ from app.instruments.schemas import (
     InstrumentSearchResponse,
     InstrumentSyncResponse,
 )
-from app.instruments.service import sync_instrument_master, zerodha_fno_feed_mappings
+from app.instruments.service import (
+    INDEX_UNDERLYINGS,
+    sync_instrument_master,
+    zerodha_fno_feed_mappings,
+)
 from app.services.broker_session_service import load_active_broker_token
 
 logger = logging.getLogger(__name__)
@@ -128,14 +132,11 @@ async def get_instrument_feed_defaults(
             Instrument.source == "ZERODHA",
             Instrument.exchange == "NSE",
             Instrument.segment == "INDICES",
-            Instrument.trading_symbol.in_(("NIFTY 50", "NIFTY BANK")),
         )
     )
     index_rows = list(index_result.scalars().all())
 
-    equity_underlyings = sorted(fno_underlyings - {
-        "NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"
-    })
+    equity_underlyings = sorted(fno_underlyings - INDEX_UNDERLYINGS)
     equity_rows = []
     if equity_underlyings:
         equity_result = await db.execute(
@@ -151,22 +152,31 @@ async def get_instrument_feed_defaults(
     mappings, missing = zerodha_fno_feed_mappings(
         index_rows, equity_rows, fno_underlyings
     )
-    index_names = {item["symbol"] for item in mappings if item["symbol"] in {
-        "NIFTY 50", "NIFTY BANK"
-    }}
-    missing_indices = sorted({"NIFTY 50", "NIFTY BANK"} - index_names)
+    mapped_underlyings = {
+        str(item["underlying"])
+        for item in mappings
+        if item.get("underlying")
+    }
+    missing_indices = sorted(
+        (fno_underlyings & INDEX_UNDERLYINGS) - mapped_underlyings
+    )
+    missing_equities = sorted(
+        (fno_underlyings - INDEX_UNDERLYINGS) - mapped_underlyings
+    )
+    mapped_fno_count = len(mapped_underlyings)
     return {
         "source": "ZERODHA",
         "items": mappings,
-        "ready": bool(mappings) and not missing_indices,
-        "index_count": len(index_names),
-        "fno_universe_count": len(equity_underlyings),
-        "mapped_fno_count": len(equity_underlyings) - len(missing),
+        "ready": bool(mappings) and not missing,
+        "index_count": len(fno_underlyings & INDEX_UNDERLYINGS) - len(missing_indices),
+        "fno_universe_count": len(fno_underlyings),
+        "mapped_fno_count": mapped_fno_count,
         "missing_fno_underlyings": missing,
         "missing_indices": missing_indices,
+        "missing_equities": missing_equities,
         "message": (
-            f"Loaded {len(index_names)} indices and {len(equity_underlyings) - len(missing)} "
-            f"of {len(equity_underlyings)} F&O underlyings from Zerodha's synced master."
+            f"Loaded {mapped_fno_count} of {len(fno_underlyings)} F&O underlyings "
+            f"from the synced Kite master. {len(missing)} mappings are missing."
         ),
     }
 
