@@ -16,62 +16,105 @@ ZERODHA_DEFAULT_INDEX_SYMBOLS = ("NIFTY 50", "NIFTY BANK")
 INDEX_UNDERLYINGS = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
 
 
+INDEX_SYMBOL_ALIASES = {
+    "NIFTY": ("NIFTY 50", "NIFTY"),
+    "BANKNIFTY": ("NIFTY BANK", "BANKNIFTY"),
+    "FINNIFTY": ("NIFTY FIN SERVICE", "FINNIFTY"),
+    "MIDCPNIFTY": ("NIFTY MID SELECT", "MIDCPNIFTY"),
+    "SENSEX": ("SENSEX",),
+    "BANKEX": ("BANKEX",),
+}
+INDEX_UNDERLYINGS = set(INDEX_SYMBOL_ALIASES)
+
+
+def _symbol_key(value: str) -> str:
+    return "".join(character for character in value.upper() if character.isalnum())
+
+
 def zerodha_default_index_mappings(rows) -> list[dict[str, int | str]]:
+    """Build the standard NIFTY 50 and NIFTY BANK Kite subscriptions."""
     by_symbol = {
-        row.trading_symbol.upper(): row
+        _symbol_key(row.trading_symbol): row
         for row in rows
         if row.exchange.upper() == "NSE"
         and row.segment.upper() == "INDICES"
-        and row.trading_symbol.upper() in ZERODHA_DEFAULT_INDEX_SYMBOLS
         and row.token > 0
     }
-    return [
-        {
-            "token": by_symbol[symbol].token,
-            "symbol": by_symbol[symbol].trading_symbol,
-            "mapping": f"{by_symbol[symbol].token}:{by_symbol[symbol].trading_symbol}",
-        }
-        for symbol in ZERODHA_DEFAULT_INDEX_SYMBOLS
-        if symbol in by_symbol
-    ]
+    mappings: list[dict[str, int | str]] = []
+    for default_symbol in ("NIFTY 50", "NIFTY BANK"):
+        row = by_symbol.get(_symbol_key(default_symbol))
+        if row is not None:
+            mappings.append({
+                "token": row.token,
+                "symbol": row.trading_symbol,
+                "mapping": f"{row.token}:{row.trading_symbol}",
+            })
+    return mappings
 
 
 def zerodha_fno_feed_mappings(
     index_rows, equity_rows, fno_underlyings: set[str]
 ) -> tuple[list[dict[str, int | str]], list[str]]:
-    """Build one Kite subscription list for indices and all synced NSE F&O underlyings."""
-    mappings = zerodha_default_index_mappings(index_rows)
-    by_symbol = {
+    """Build Kite subscriptions for all current F&O underlyings and index feeds."""
+    index_by_symbol = {
+        _symbol_key(row.trading_symbol): row
+        for row in index_rows
+        if row.exchange.upper() == "NSE"
+        and row.segment.upper() == "INDICES"
+        and row.token > 0
+    }
+    equity_by_symbol = {
         row.trading_symbol.upper(): row
         for row in equity_rows
         if row.exchange.upper() == "NSE"
         and row.instrument_type.upper() == "EQ"
         and row.token > 0
     }
+    mappings: list[dict[str, int | str]] = []
     mapped: set[str] = set()
-    used_tokens = {int(item["token"]) for item in mappings}
-    for underlying in sorted(fno_underlyings):
-        name = underlying.strip().upper()
-        if not name or name in INDEX_UNDERLYINGS:
-            continue
-        row = by_symbol.get(name)
-        if row is None:
-            continue
-        if row.token not in used_tokens:
+    used_tokens: set[int] = set()
+
+    # Keep the two main index feeds available even when their options are absent.
+    for default_symbol in ("NIFTY 50", "NIFTY BANK"):
+        row = index_by_symbol.get(_symbol_key(default_symbol))
+        if row is not None:
             mappings.append({
                 "token": row.token,
                 "symbol": row.trading_symbol,
                 "mapping": f"{row.token}:{row.trading_symbol}",
-                "underlying": name,
             })
             used_tokens.add(row.token)
-        mapped.add(name)
-    expected = {
-        item.strip().upper()
-        for item in fno_underlyings
-        if item.strip().upper() not in INDEX_UNDERLYINGS
-    }
-    return mappings, sorted(expected - mapped)
+
+    for underlying in sorted({item.strip().upper() for item in fno_underlyings}):
+        if not underlying:
+            continue
+        row = None
+        if underlying in INDEX_SYMBOL_ALIASES:
+            for alias in INDEX_SYMBOL_ALIASES[underlying]:
+                row = index_by_symbol.get(_symbol_key(alias))
+                if row is not None:
+                    break
+        else:
+            row = equity_by_symbol.get(underlying)
+
+        if row is None:
+            continue
+        mapped.add(underlying)
+        if row.token in used_tokens:
+            continue
+        mappings.append({
+            "token": row.token,
+            "symbol": row.trading_symbol,
+            "mapping": f"{row.token}:{row.trading_symbol}",
+            "underlying": underlying,
+        })
+        used_tokens.add(row.token)
+
+    missing = sorted(
+        {item.strip().upper() for item in fno_underlyings if item.strip()}
+        - mapped
+    )
+    return mappings, missing
 
 
 def _normalized_row(row: dict[str, str]) -> dict[str, str]:
